@@ -235,7 +235,7 @@
     <button class="chip" data-mention="@제미나이 이거 개선/발전 포인트 정리해줘: ">개선요청</button>
   </div>
   <div class="input-row">
-    <textarea id="msgInput" rows="1" placeholder="메시지 입력 (@제미나이 호출 시 사무실 가동)"></textarea>
+    <textarea id="msgInput" rows="1" placeholder="메시지 입력 (@ 없이 말해도 AI들이 반응)"></textarea>
     <button id="sendBtn">전송</button>
   </div>
 </footer>
@@ -501,9 +501,14 @@
     });
 
     const bots = [];
-    if (/@제미나이|@gemini/i.test(text)) bots.push("gemini");
-    if (/@지피티|@gpt|@챗지피티/i.test(text)) bots.push("gpt");
-    if (/@클로드|@claude/i.test(text)) bots.push("claude");
+    if (/제미나이|gemini/i.test(text)) bots.push("gemini");
+    if (/지피티|챗지피티|gpt/i.test(text)) bots.push("gpt");
+    if (/클로드|claude/i.test(text)) bots.push("claude");
+    // @ 없이 말해도 반응: 안지환의 일반 메시지는 다른 AI 전원에게 전달
+    // (@뮤즈만 부른 경우는 뮤즈만 반응)
+    if (!bots.length && sender === "안지환" && !/@뮤즈|@muse/i.test(text)) {
+      bots.push("gemini", "gpt", "claude");
+    }
 
     if (bots.length) {
       if (!gasUrl) {
