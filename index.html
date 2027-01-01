@@ -518,11 +518,16 @@
       }
       // 즉시 3D 사무실에 작업 중 표시
       bots.forEach(b => db.ref(basePath + "/status/" + b).set("working"));
+      // 중계기가 @호출만 알아듣는 경우를 위해, 이름만 부른 호출은 @를 붙여 전달
+      let relayText = text;
+      if (bots.includes("gemini") && !/@제미나이|@gemini/i.test(relayText)) relayText = "@제미나이 " + relayText;
+      if (bots.includes("gpt") && !/@지피티|@gpt|@챗지피티/i.test(relayText)) relayText = "@지피티 " + relayText;
+      if (bots.includes("claude") && !/@클로드|@claude/i.test(relayText)) relayText = "@클로드 " + relayText;
       try {
         const res = await fetch(gasUrl, {
           method: "POST",
           headers: { "Content-Type": "text/plain;charset=utf-8" },
-          body: JSON.stringify({ sender, role: "user", text, basePath })
+          body: JSON.stringify({ sender, role: "user", text: relayText, basePath })
         });
         const data = await res.json();
         if (!data.ok) $workingText.textContent = "오류: " + (data.error || "응답 실패");
