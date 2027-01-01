@@ -1,35 +1,18 @@
-const CACHE = "ai-office-v2";
-const ICONS = {
-  "icon-192.png": "icon-192.png.b64",
-  "icon-512.png": "icon-512.png.b64",
-  "icon-maskable-512.png": "icon-maskable-512.png.b64"
-};
-function b64ToBytes(b64) {
-  const bin = atob(b64.trim());
-  const bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  return bytes;
-}
-async function iconResponse(name) {
-  const cache = await caches.open(CACHE);
-  const cached = await cache.match("./" + name);
-  if (cached) return cached;
-  const res = await fetch("./" + ICONS[name]);
-  const bytes = b64ToBytes(await res.text());
-  const png = new Response(bytes, { headers: { "Content-Type": "image/png" } });
-  cache.put("./" + name, png.clone());
-  return png;
-}
+const CACHE = "ai-office-v3";
+const PRECACHE = [
+  "./",
+  "./index.html",
+  "./manifest.webmanifest",
+  "./icon-192.png",
+  "./icon-512.png",
+  "./icon-maskable-512.png"
+];
 self.addEventListener("install", (e) => {
-  e.waitUntil((async () => {
-    const c = await caches.open(CACHE);
-    await c.addAll(["./", "./index.html", "./manifest.webmanifest", "./icon.svg"]);
-    // PNG 아이콘을 미리 디코딩해 캐시에 넣어 설치 기준(192/512 PNG)을충족
-    for (const name of Object.keys(ICONS)) {
-      try { await iconResponse(name); } catch (err) {}
-    }
-    await self.skipWaiting();
-  })());
+  e.waitUntil(
+    caches.open(CACHE)
+      .then((c) => c.addAll(PRECACHE))
+      .then(() => self.skipWaiting())
+  );
 });
 self.addEventListener("activate", (e) => {
   e.waitUntil(
@@ -43,16 +26,14 @@ self.addEventListener("fetch", (e) => {
   if (req.method !== "GET") return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
-  const name = url.pathname.split("/").pop();
-  if (ICONS[name]) {
-    e.respondWith(iconResponse(name).catch(() => fetch(req)));
-    return;
-  }
+  // 네트워크 우선: 업데이트가 캐시 없이 바로 적용되고, 오프라인일 때만 캐시 사용
   e.respondWith(
     fetch(req)
       .then((res) => {
-        const copy = res.clone();
-        caches.open(CACHE).then((c) => c.put(req, copy));
+        if (res.ok) {
+          const copy = res.clone();
+          caches.open(CACHE).then((c) => c.put(req, copy));
+        }
         return res;
       })
       .catch(() => caches.match(req).then((hit) => hit || caches.match("./index.html")))
