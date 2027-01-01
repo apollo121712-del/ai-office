@@ -71,6 +71,9 @@
   .bubble-tag.working {
     background: #0f172a; color: #38bdf8; border-color: #38bdf8;
   }
+  /* 참석 중인 AI 이름은 볼드, 미참석 AI 이름은 진한 회색 */
+  .bubble-tag.online { font-weight: 900; color: #020617; }
+  .bubble-tag.offline { font-weight: 500; color: #374151; background: rgba(209,213,219,.92); border-color: #9ca3af; }
   .bubble-tag.working::after {
     content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%;
     background: #38bdf8; margin-left: 4px; animation: pulse 1s infinite;
@@ -802,18 +805,19 @@
     const w = $officeWrap.clientWidth, h = $officeWrap.clientHeight;
     Object.entries(characters).forEach(([key, c], idx) => {
       const working = c.isBot && statusState[key] === "working";
+      const presence = ["muse", "gemini", "boss"].includes(key) ? "online" : "offline";
       if (working) {
         c.group.position.y = c.baseY + Math.abs(Math.sin(t * 0.01)) * 0.22;
         c.group.rotation.y = Math.sin(t * 0.008) * 0.25;
         if (c.lampMat) { c.lampMat.color.setHex(0x38bdf8); c.lampMat.emissive.setHex(0x0ea5e9); }
         c.tag.textContent = `${c.label} 작업 중`;
-        c.tag.className = "bubble-tag working";
+        c.tag.className = "bubble-tag working " + presence;
       } else {
         c.group.position.y = c.baseY + Math.sin(t * 0.002 + idx) * 0.02;
         c.group.rotation.y = 0;
         if (c.lampMat) { c.lampMat.color.setHex(0x94a3b8); c.lampMat.emissive.setHex(0x000000); }
         c.tag.textContent = c.label;
-        c.tag.className = "bubble-tag";
+        c.tag.className = "bubble-tag " + presence;
       }
       // 3D 머리 위 좌표 -> HTML 말풍선 위치 투영
       tempV.set(c.group.position.x, c.group.position.y + 1.38, c.group.position.z);
