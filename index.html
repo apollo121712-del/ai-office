@@ -1,0 +1,820 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>안지환 AI 사무실</title>
+<style>
+  :root {
+    --bg: #0f172a;
+    --panel: #1e293b;
+    --panel2: #0b1220;
+    --border: #334155;
+    --text: #f1f5f9;
+    --muted: #94a3b8;
+    --me: #2563eb;
+    --muse: #7c3aed;
+    --gemini: #0d9488;
+    --gpt: #10a37f;
+    --claude: #d97706;
+    --pass: #22c55e;
+    --reject: #ef4444;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; height: 100dvh; display: flex; flex-direction: column; overflow: hidden;
+    background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans KR", sans-serif;
+  }
+  header {
+    background: var(--panel); border-bottom: 1px solid var(--border);
+    padding: 8px 10px; display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    flex-shrink: 0;
+  }
+  .brand { font-size: 14px; font-weight: 700; display: flex; align-items: center; gap: 6px; }
+  .live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--pass); }
+  .head-btns { display: flex; align-items: center; gap: 5px; }
+  select, .btn {
+    background: var(--panel2); color: var(--text); border: 1px solid var(--border);
+    border-radius: 8px; padding: 5px 8px; font-size: 12px; cursor: pointer;
+  }
+  .btn.active { border-color: #38bdf8; color: #38bdf8; }
+  .btn.pass-btn { border-color: rgba(34,197,94,.5); color: #86efac; }
+  .btn.reject-btn { border-color: rgba(239,68,68,.5); color: #fca5a5; }
+
+  /* 3D 사무실 영역 */
+  #officeWrap {
+    position: relative; height: 42vh; min-height: 220px; flex-shrink: 0;
+    background: radial-gradient(circle at 50% 35%, #d6b68a 0%, #8c6a43 58%, #3c2e1f 100%);
+    border-bottom: 1px solid var(--border); overflow: hidden;
+    transition: height .2s ease, min-height .2s ease;
+  }
+  #officeWrap.collapsed { height: 0 !important; min-height: 0 !important; border-bottom: none; }
+  #officeCanvas { width: 100%; height: 100%; display: block; touch-action: none; }
+  .office-hud {
+    position: absolute; top: 8px; left: 8px; right: 8px;
+    display: flex; justify-content: space-between; pointer-events: none; gap: 6px;
+  }
+  .hud-pill {
+    background: rgba(15,23,42,.72); backdrop-filter: blur(4px);
+    color: #f8fafc; font-size: 11px; padding: 4px 8px; border-radius: 999px;
+    border: 1px solid rgba(255,255,255,.15); pointer-events: auto;
+  }
+  .office-bubbles { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+  .bubble-tag {
+    position: absolute; transform: translate(-50%, -100%);
+    background: rgba(255,255,255,.94); color: #0f172a;
+    border-radius: 10px; padding: 2px 7px; font-size: 10px; font-weight: 700;
+    white-space: nowrap; box-shadow: 0 2px 6px rgba(0,0,0,.3);
+    border: 1px solid #cbd5e1;
+  }
+  .bubble-tag.working {
+    background: #0f172a; color: #38bdf8; border-color: #38bdf8;
+  }
+  .bubble-tag.working::after {
+    content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%;
+    background: #38bdf8; margin-left: 4px; animation: pulse 1s infinite;
+  }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .25; } }
+
+  /* 검색 / 필터 바 */
+  .toolbar {
+    background: var(--panel2); border-bottom: 1px solid var(--border);
+    padding: 6px 10px; display: flex; flex-direction: column; gap: 5px; flex-shrink: 0;
+  }
+  .tool-row { display: flex; gap: 6px; align-items: center; }
+  #searchInput {
+    flex: 1; background: var(--panel); color: var(--text); border: 1px solid var(--border);
+    border-radius: 8px; padding: 5px 9px; font-size: 12px;
+  }
+  .filters { display: flex; gap: 5px; overflow-x: auto; }
+  .f-chip {
+    background: var(--panel); color: var(--muted); border: 1px solid var(--border);
+    border-radius: 999px; padding: 3px 9px; font-size: 11px; white-space: nowrap; cursor: pointer;
+  }
+  .f-chip.active { background: #334155; color: #fff; border-color: #64748b; }
+
+  /* 채팅 이력 영역 */
+  #messages {
+    flex: 1; overflow-y: auto; padding: 10px 12px; display: flex; flex-direction: column; gap: 9px;
+  }
+  #loadMoreBtn {
+    align-self: center; font-size: 11px; color: #cbd5e1; background: var(--panel);
+    border: 1px solid var(--border); border-radius: 999px; padding: 4px 12px; cursor: pointer;
+    display: none;
+  }
+  .date-sep {
+    align-self: center; font-size: 11px; color: var(--muted);
+    background: rgba(30,41,59,.8); border: 1px solid var(--border);
+    padding: 2px 10px; border-radius: 999px; margin: 4px 0;
+  }
+  .msg { max-width: 90%; display: flex; flex-direction: column; gap: 3px; }
+  .msg.mine { align-self: flex-end; align-items: flex-end; }
+  .msg.other { align-self: flex-start; align-items: flex-start; }
+  .meta { font-size: 11px; color: var(--muted); display: flex; gap: 5px; align-items: center; }
+  .badge { font-size: 10px; padding: 1px 6px; border-radius: 999px; color: #fff; font-weight: 700; }
+  .bubble {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+    padding: 8px 11px; font-size: 13.5px; line-height: 1.5; white-space: pre-wrap; word-break: break-word;
+  }
+  .msg.mine .bubble { background: var(--me); border-color: var(--me); }
+  .msg.bot-gemini .bubble { border-left: 3px solid var(--gemini); }
+  .msg.bot-gpt .bubble { border-left: 3px solid var(--gpt); }
+  .msg.bot-claude .bubble { border-left: 3px solid var(--claude); }
+  .msg.role-muse .bubble { border-left: 3px solid var(--muse); }
+  .bubble pre {
+    background: #020617; border: 1px solid var(--border); border-radius: 8px;
+    padding: 8px; overflow-x: auto; margin: 6px 0; font-size: 12px;
+  }
+  .copy-btn {
+    background: transparent; color: var(--muted); border: 1px solid var(--border);
+    border-radius: 6px; font-size: 10px; padding: 1px 6px; cursor: pointer;
+  }
+
+  /* 작업 상태 표시 줄 */
+  #workingBar {
+    min-height: 20px; padding: 2px 12px; font-size: 11px; color: #38bdf8;
+    background: var(--panel2); border-top: 1px solid var(--border); flex-shrink: 0;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+
+  /* 입력 영역 */
+  footer {
+    background: var(--panel); border-top: 1px solid var(--border);
+    padding: 7px 10px 10px; display: flex; flex-direction: column; gap: 6px; flex-shrink: 0;
+  }
+  .chips { display: flex; gap: 5px; overflow-x: auto; }
+  .chip {
+    background: var(--panel2); color: #cbd5e1; border: 1px solid var(--border);
+    border-radius: 999px; padding: 4px 10px; font-size: 11.5px; white-space: nowrap; cursor: pointer;
+  }
+  .input-row { display: flex; gap: 6px; align-items: flex-end; }
+  textarea {
+    flex: 1; resize: none; background: var(--panel2); color: var(--text);
+    border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px;
+    font-size: 14px; min-height: 40px; max-height: 100px;
+  }
+  #sendBtn {
+    background: var(--me); color: #fff; border: none; border-radius: 10px;
+    padding: 0 14px; height: 40px; font-size: 13.5px; font-weight: 700; cursor: pointer;
+  }
+
+  /* 설정 모달 */
+  #settingsModal {
+    position: fixed; inset: 0; background: rgba(0,0,0,.68); display: none;
+    align-items: center; justify-content: center; padding: 16px; z-index: 50;
+  }
+  .modal-card {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+    width: 100%; max-width: 420px; padding: 14px; display: flex; flex-direction: column; gap: 9px;
+  }
+  .modal-card label { font-size: 12px; color: var(--muted); }
+  .modal-card input {
+    width: 100%; background: var(--panel2); color: var(--text); border: 1px solid var(--border);
+    border-radius: 8px; padding: 8px; font-size: 13px;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand"><span class="live-dot"></span> 안지환 AI 사무실</div>
+  <div class="head-btns">
+    <select id="senderSelect" title="보내는 사람">
+      <option value="안지환">안지환</option>
+      <option value="뮤즈">뮤즈(QA)</option>
+    </select>
+    <button class="btn" id="toggleOfficeBtn">접기</button>
+    <button class="btn" id="openSettings">⚙️</button>
+  </div>
+</header>
+
+<div id="officeWrap">
+  <canvas id="officeCanvas"></canvas>
+  <div class="office-bubbles" id="bubbleLayer"></div>
+  <div class="office-hud">
+    <div class="hud-pill" id="hudStatus">대기 중 · 캐릭터 터치=@멘션</div>
+    <div style="display:flex;gap:4px;">
+      <button class="hud-pill btn reject-btn" id="btnReject">반려</button>
+      <button class="hud-pill btn pass-btn" id="btnPass">통과</button>
+      <button class="hud-pill btn" id="btnMuseWork">뮤즈 작업중</button>
+    </div>
+  </div>
+</div>
+
+<div class="toolbar">
+  <div class="tool-row">
+    <input id="searchInput" placeholder="대화 이력 검색..." />
+    <button class="btn" id="exportBtn">저장(.txt)</button>
+  </div>
+  <div class="filters">
+    <button class="f-chip active" data-filter="all">전체</button>
+    <button class="f-chip" data-filter="안지환">안지환</button>
+    <button class="f-chip" data-filter="뮤즈">뮤즈</button>
+    <button class="f-chip" data-filter="Gemini">Gemini</button>
+    <button class="f-chip" data-filter="ChatGPT">ChatGPT</button>
+    <button class="f-chip" data-filter="Claude">Claude</button>
+  </div>
+</div>
+
+<div id="messages">
+  <button id="loadMoreBtn">이전 대화 더 불러오기</button>
+</div>
+
+<div id="workingBar">
+  <span id="workingText">모든 AI 대기 중</span>
+  <span id="countText">0개 대화</span>
+</div>
+
+<footer>
+  <div class="chips">
+    <button class="chip" data-mention="@제미나이 ">@제미나이</button>
+    <button class="chip" data-mention="@지피티 ">@지피티</button>
+    <button class="chip" data-mention="@클로드 ">@클로드</button>
+    <button class="chip" data-mention="@제미나이 새 주제 제안: ">새 주제</button>
+    <button class="chip" data-mention="@제미나이 이거 개선/발전 포인트 정리해줘: ">개선요청</button>
+  </div>
+  <div class="input-row">
+    <textarea id="msgInput" rows="1" placeholder="메시지 입력 (@제미나이 호출 시 사무실 가동)"></textarea>
+    <button id="sendBtn">전송</button>
+  </div>
+</footer>
+
+<div id="settingsModal">
+  <div class="modal-card">
+    <div style="font-weight:700;font-size:15px;">사무실 연동 설정</div>
+    <label>GAS 웹 앱 URL (/exec)</label>
+    <input id="gasUrlInput" placeholder="https://script.google.com/macros/s/.../exec" />
+    <label>Firebase 기본 경로 (가족방과 분리)</label>
+    <input id="basePathInput" value="ai_hub/rooms/main" />
+    <div style="font-size:11px;color:var(--muted);">
+      * 메시지는 <b>{경로}/messages</b>, 작업 상태는 <b>{경로}/status</b>에 저장됩니다.
+    </div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;">
+      <button class="btn" id="closeSettings">닫기</button>
+      <button class="btn" id="saveSettings" style="background:var(--me);border-color:var(--me);color:#fff;">저장</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+  // ===== 1. 기본 설정 & Firebase =====
+  const FIREBASE_DB_URL = "https://okidoki-4b1ae-default-rtdb.asia-southeast1.firebasedatabase.app";
+  const DEFAULT_BASE_PATH = "ai_hub/rooms/main";
+  const DEFAULT_GAS_URL = ""; // 배포 후 /exec 주소를 여기에 직접 넣거나 ⚙️에서 저장
+
+  firebase.initializeApp({ databaseURL: FIREBASE_DB_URL });
+  const db = firebase.database();
+
+  let basePath = localStorage.getItem("aioffice_base_path") || DEFAULT_BASE_PATH;
+  let gasUrl = localStorage.getItem("aioffice_gas_url") || DEFAULT_GAS_URL;
+  let loadLimit = 80;
+  let allMessages = [];
+  let activeFilter = "all";
+  let searchQuery = "";
+  let statusState = { gemini: "idle", gpt: "idle", claude: "idle", muse: "idle", review: "none" };
+
+  const $msgs = document.getElementById("messages");
+  const $loadMore = document.getElementById("loadMoreBtn");
+  const $input = document.getElementById("msgInput");
+  const $sender = document.getElementById("senderSelect");
+  const $workingText = document.getElementById("workingText");
+  const $hudStatus = document.getElementById("hudStatus");
+  const $countText = document.getElementById("countText");
+  const $officeWrap = document.getElementById("officeWrap");
+  const $toggleOffice = document.getElementById("toggleOfficeBtn");
+  const $modal = document.getElementById("settingsModal");
+
+  $sender.value = localStorage.getItem("aioffice_sender") || "안지환";
+  $sender.onchange = () => localStorage.setItem("aioffice_sender", $sender.value);
+
+  // ===== 2. UI 컨트롤 =====
+  document.querySelectorAll(".chip").forEach(btn => {
+    btn.onclick = () => {
+      const m = btn.dataset.mention;
+      if (!$input.value.startsWith(m)) $input.value = m + $input.value;
+      $input.focus();
+    };
+  });
+
+  $input.addEventListener("input", () => {
+    $input.style.height = "40px";
+    $input.style.height = Math.min($input.scrollHeight, 100) + "px";
+  });
+  $input.addEventListener("keydown", e => {
+    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendMessage(); }
+  });
+  document.getElementById("sendBtn").onclick = sendMessage;
+
+  $toggleOffice.onclick = () => {
+    const collapsed = $officeWrap.classList.toggle("collapsed");
+    $toggleOffice.textContent = collapsed ? "사무실" : "접기";
+    setTimeout(resizeThree, 220);
+  };
+
+  document.getElementById("openSettings").onclick = () => {
+    document.getElementById("gasUrlInput").value = gasUrl;
+    document.getElementById("basePathInput").value = basePath;
+    $modal.style.display = "flex";
+  };
+  document.getElementById("closeSettings").onclick = () => ($modal.style.display = "none");
+  document.getElementById("saveSettings").onclick = () => {
+    gasUrl = document.getElementById("gasUrlInput").value.trim();
+    basePath = (document.getElementById("basePathInput").value.trim() || DEFAULT_BASE_PATH).replace(/\/+$/, "");
+    localStorage.setItem("aioffice_gas_url", gasUrl);
+    localStorage.setItem("aioffice_base_path", basePath);
+    $modal.style.display = "none";
+    subscribeAll();
+  };
+
+  document.getElementById("searchInput").addEventListener("input", e => {
+    searchQuery = e.target.value.trim().toLowerCase();
+    renderMessages(false);
+  });
+
+  document.querySelectorAll(".f-chip").forEach(btn => {
+    btn.onclick = () => {
+      document.querySelectorAll(".f-chip").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      activeFilter = btn.dataset.filter;
+      renderMessages(false);
+    };
+  });
+
+  $loadMore.onclick = () => {
+    loadLimit += 100;
+    subscribeMessages();
+  };
+
+  document.getElementById("exportBtn").onclick = () => {
+    const lines = allMessages.map(m => {
+      const dt = m.timestamp ? new Date(m.timestamp).toLocaleString("ko-KR") : "";
+      return `[${dt}] ${m.sender || "익명"}: ${m.text || ""}`;
+    });
+    const blob = new Blob([lines.join("\n\n")], { type: "text/plain;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `AI사무실_대화기록_${new Date().toISOString().slice(0,10)}.txt`;
+    a.click();
+  };
+
+  document.getElementById("btnPass").onclick = () => {
+    const next = statusState.review === "pass" ? "none" : "pass";
+    db.ref(basePath + "/status/review").set(next);
+  };
+  document.getElementById("btnReject").onclick = () => {
+    const next = statusState.review === "reject" ? "none" : "reject";
+    db.ref(basePath + "/status/review").set(next);
+  };
+  document.getElementById("btnMuseWork").onclick = () => {
+    const next = statusState.muse === "working" ? "idle" : "working";
+    db.ref(basePath + "/status/muse").set(next);
+  };
+
+  // ===== 3. Firebase 구독 =====
+  let msgRef = null;
+  let statusRef = null;
+
+  function subscribeAll() {
+    subscribeMessages();
+    subscribeStatus();
+  }
+
+  function subscribeMessages() {
+    if (msgRef) msgRef.off();
+    msgRef = db.ref(basePath + "/messages").orderByChild("timestamp").limitToLast(loadLimit);
+    msgRef.on("value", snap => {
+      const val = snap.val() || {};
+      const wasAtBottom = $msgs.scrollHeight - $msgs.scrollTop - $msgs.clientHeight < 120;
+      allMessages = Object.entries(val)
+        .map(([id, m]) => ({ id, ...m }))
+        .sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
+      $loadMore.style.display = allMessages.length >= loadLimit ? "inline-block" : "none";
+      renderMessages(wasAtBottom);
+    });
+  }
+
+  function subscribeStatus() {
+    if (statusRef) statusRef.off();
+    statusRef = db.ref(basePath + "/status");
+    statusRef.on("value", snap => {
+      const v = snap.val() || {};
+      statusState = {
+        gemini: v.gemini || "idle",
+        gpt: v.gpt || "idle",
+        claude: v.claude || "idle",
+        muse: v.muse || "idle",
+        review: v.review || "none"
+      };
+      updateStatusUI();
+    });
+  }
+
+  function updateStatusUI() {
+    const names = { gemini: "Gemini", gpt: "ChatGPT", claude: "Claude", muse: "뮤즈" };
+    const working = Object.keys(names).filter(k => statusState[k] === "working").map(k => names[k]);
+    const label = working.length ? `${working.join(" · ")} 작업 중...` : "대기 중";
+    $workingText.textContent = working.length ? `⚡ ${label}` : "모든 AI 대기 중";
+    $hudStatus.textContent = `${label}${statusState.review === "pass" ? " | 통과" : statusState.review === "reject" ? " | 반려" : ""}`;
+    document.getElementById("btnMuseWork").classList.toggle("active", statusState.muse === "working");
+    updateMonitorCanvas(label);
+    updateReviewBoards(statusState.review);
+  }
+
+  // ===== 4. 채팅 렌더링 =====
+  function escapeHtml(s) {
+    return String(s || "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+  }
+  function formatBody(raw) {
+    return escapeHtml(raw).replace(/```[\w-]*\n?([\s\S]*?)```/g, (_, c) => `<pre><code>${c.trim()}</code></pre>`);
+  }
+  function formatDate(ts) {
+    return new Date(ts).toLocaleDateString("ko-KR", { year: "numeric", month: "long", day: "numeric", weekday: "short" });
+  }
+  function formatTime(ts) {
+    return ts ? new Date(ts).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" }) : "";
+  }
+
+  function renderMessages(scrollToBottom) {
+    const list = allMessages.filter(m => {
+      if (activeFilter !== "all" && m.sender !== activeFilter) return false;
+      if (searchQuery && !(String(m.text || "").toLowerCase().includes(searchQuery) || String(m.sender || "").toLowerCase().includes(searchQuery))) return false;
+      return true;
+    });
+    $countText.textContent = `${list.length}개 대화`;
+
+    // loadMore 버튼 유지 후 재구성
+    Array.from($msgs.children).forEach(el => { if (el !== $loadMore) el.remove(); });
+    let lastDate = "";
+    const myName = $sender.value;
+
+    list.forEach(m => {
+      if (m.timestamp) {
+        const dStr = formatDate(m.timestamp);
+        if (dStr !== lastDate) {
+          lastDate = dStr;
+          const sep = document.createElement("div");
+          sep.className = "date-sep";
+          sep.textContent = dStr;
+          $msgs.appendChild(sep);
+        }
+      }
+      const isMine = m.role !== "ai" && m.sender === myName;
+      const div = document.createElement("div");
+      let extra = "", badge = "";
+      if (m.role === "ai") {
+        extra = "bot-" + (m.bot || "gemini");
+        const color = m.bot === "gpt" ? "var(--gpt)" : m.bot === "claude" ? "var(--claude)" : "var(--gemini)";
+        badge = `<span class="badge" style="background:${color}">AI</span>`;
+      } else if (m.sender === "뮤즈") {
+        extra = "role-muse";
+        badge = `<span class="badge" style="background:var(--muse)">QA</span>`;
+      }
+      div.className = `msg ${isMine ? "mine" : "other"} ${extra}`;
+      div.innerHTML = `
+        <div class="meta">
+          ${badge}<strong>${escapeHtml(m.sender || "익명")}</strong>
+          <span>${formatTime(m.timestamp)}</span>
+          <button class="copy-btn">복사</button>
+        </div>
+        <div class="bubble">${formatBody(m.text)}</div>
+      `;
+      div.querySelector(".copy-btn").onclick = () => navigator.clipboard.writeText(m.text || "");
+      $msgs.appendChild(div);
+    });
+
+    if (scrollToBottom) $msgs.scrollTop = $msgs.scrollHeight;
+  }
+
+  async function sendMessage() {
+    const text = $input.value.trim();
+    if (!text) return;
+    const sender = $sender.value;
+    $input.value = "";
+    $input.style.height = "40px";
+
+    await db.ref(basePath + "/messages").push({
+      sender, role: "user", text, timestamp: Date.now()
+    });
+
+    const bots = [];
+    if (/@제미나이|@gemini/i.test(text)) bots.push("gemini");
+    if (/@지피티|@gpt|@챗지피티/i.test(text)) bots.push("gpt");
+    if (/@클로드|@claude/i.test(text)) bots.push("claude");
+
+    if (bots.length) {
+      if (!gasUrl) {
+        $workingText.textContent = "우측 상단 ⚙️에서 GAS 웹 앱 URL을 먼저 저장하세요.";
+        return;
+      }
+      // 즉시 3D 사무실에 작업 중 표시
+      bots.forEach(b => db.ref(basePath + "/status/" + b).set("working"));
+      try {
+        const res = await fetch(gasUrl, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({ sender, role: "user", text, basePath })
+        });
+        const data = await res.json();
+        if (!data.ok) $workingText.textContent = "오류: " + (data.error || "응답 실패");
+      } catch (err) {
+        $workingText.textContent = "중계기 호출 오류: " + err.message;
+        bots.forEach(b => db.ref(basePath + "/status/" + b).set("idle"));
+      }
+    }
+  }
+
+  // ===== 5. Three.js 2층 미니어처 3D AI 사무실 =====
+  const canvas = document.getElementById("officeCanvas");
+  const bubbleLayer = document.getElementById("bubbleLayer");
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true;
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 100);
+  let camAngle = 0.25, camPitch = 0.22, camDist = 11.8;
+
+  // 조명 (따뜻한 미니어처 스튜디오 톤)
+  scene.add(new THREE.AmbientLight(0xfff4e0, 0.72));
+  const dirLight = new THREE.DirectionalLight(0xfff8e7, 0.85);
+  dirLight.position.set(6, 11, 8);
+  dirLight.castShadow = true;
+  scene.add(dirLight);
+
+  const office = new THREE.Group();
+  scene.add(office);
+
+  // 공통 재질
+  const mat = (c, opts = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.7, ...opts });
+
+  // 바닥/벽/2층 구조
+  const baseFloor = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.26, 4.0), mat(0xf5efe2));
+  baseFloor.position.set(0, -1.6, 0);
+  baseFloor.receiveShadow = true;
+  office.add(baseFloor);
+
+  const backWall = new THREE.Mesh(new THREE.BoxGeometry(7.2, 4.4, 0.18), mat(0xf2d9b1));
+  backWall.position.set(0, 0.5, -1.9);
+  office.add(backWall);
+
+  const leftWall = new THREE.Mesh(new THREE.BoxGeometry(0.18, 4.4, 4.0), mat(0xebd0a3));
+  leftWall.position.set(-3.55, 0.5, 0);
+  office.add(leftWall);
+
+  const midFloor = new THREE.Mesh(new THREE.BoxGeometry(7.0, 0.22, 3.85), mat(0xe6d2b5));
+  midFloor.position.set(0, 0.4, 0);
+  midFloor.receiveShadow = true;
+  office.add(midFloor);
+
+  // 계단 (왼쪽)
+  for (let i = 0; i < 8; i++) {
+    const step = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.08, 0.28), mat(0xc99c6b));
+    step.position.set(-2.95, -1.35 + i * 0.24, 1.3 - i * 0.22);
+    office.add(step);
+  }
+
+  // 텍스트 캔버스 텍스처 유틸
+  function makeSignTexture(text, bg, fg, w = 512, h = 128, font = "bold 46px sans-serif") {
+    const cv = document.createElement("canvas");
+    cv.width = w; cv.height = h;
+    const ctx = cv.getContext("2d");
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = fg; ctx.font = font;
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(text, w / 2, h / 2);
+    return new THREE.CanvasTexture(cv);
+  }
+
+  // 상단 간판: 안지환 AI 사무실
+  const signMesh = new THREE.Mesh(
+    new THREE.BoxGeometry(3.4, 0.62, 0.22),
+    new THREE.MeshBasicMaterial({ map: makeSignTexture("안지환 AI 사무실", "#1e293b", "#f8fafc") })
+  );
+  signMesh.position.set(0.3, 3.0, -1.78);
+  office.add(signMesh);
+
+  // 2층 벽면 반려 / 통과 전광판
+  const rejectMat = mat(0x552222, { emissive: 0x000000 });
+  const passMat = mat(0x1f4d2e, { emissive: 0x000000 });
+  const rejectBoard = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.42, 0.1), [
+    rejectMat, rejectMat, rejectMat, rejectMat,
+    new THREE.MeshBasicMaterial({ map: makeSignTexture("반려", "#4a2525", "#fca5a5", 256, 128, "bold 56px sans-serif") }),
+    rejectMat
+  ]);
+  rejectBoard.position.set(1.2, 2.05, -1.76);
+  office.add(rejectBoard);
+
+  const passBoard = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.42, 0.1), [
+    passMat, passMat, passMat, passMat,
+    new THREE.MeshBasicMaterial({ map: makeSignTexture("통과", "#1d4429", "#86efac", 256, 128, "bold 56px sans-serif") }),
+    passMat
+  ]);
+  passBoard.position.set(2.3, 2.05, -1.76);
+  office.add(passBoard);
+
+  function updateReviewBoards(state) {
+    if (state === "reject") {
+      rejectBoard.scale.set(1.12, 1.12, 1.3);
+      passBoard.scale.set(0.96, 0.96, 1);
+    } else if (state === "pass") {
+      passBoard.scale.set(1.12, 1.12, 1.3);
+      rejectBoard.scale.set(0.96, 0.96, 1);
+    } else {
+      rejectBoard.scale.set(1, 1, 1);
+      passBoard.scale.set(1, 1, 1);
+    }
+  }
+
+  // 1층 대형 상태 모니터
+  const monCv = document.createElement("canvas");
+  monCv.width = 512; monCv.height = 256;
+  const monCtx = monCv.getContext("2d");
+  const monTex = new THREE.CanvasTexture(monCv);
+  const monitor = new THREE.Mesh(
+    new THREE.BoxGeometry(2.5, 1.2, 0.14),
+    new THREE.MeshBasicMaterial({ map: monTex })
+  );
+  monitor.position.set(1.85, -0.45, -1.75);
+  office.add(monitor);
+
+  function updateMonitorCanvas(text) {
+    monCtx.fillStyle = "#0f172a"; monCtx.fillRect(0, 0, 512, 256);
+    const bars = ["#ef4444", "#f59e0b", "#22c55e", "#06b6d4", "#6366f1"];
+    bars.forEach((c, i) => {
+      monCtx.fillStyle = c; monCtx.globalAlpha = 0.25;
+      monCtx.fillRect(i * 102, 0, 102, 256);
+    });
+    monCtx.globalAlpha = 1;
+    monCtx.fillStyle = "rgba(15,23,42,0.82)";
+    monCtx.fillRect(46, 86, 420, 84);
+    monCtx.fillStyle = text.includes("작업") ? "#38bdf8" : "#f8fafc";
+    monCtx.font = "bold 40px sans-serif";
+    monCtx.textAlign = "center"; monCtx.textBaseline = "middle";
+    monCtx.fillText(text, 256, 128);
+    monTex.needsUpdate = true;
+  }
+  updateMonitorCanvas("대기 중");
+
+  // 1층 소파
+  const sofa = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.45, 0.85), mat(0xd8e2c5));
+  sofa.position.set(-0.9, -1.25, -0.9);
+  office.add(sofa);
+  const sofaBack = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.6, 0.25), mat(0xc7d6b0));
+  sofaBack.position.set(-0.9, -0.95, -1.2);
+  office.add(sofaBack);
+
+  // 캐릭터 + 책상 + 램프 빌더
+  const characters = {};
+  const clickables = [];
+
+  function makeCharacter({ key, label, mention, bodyColor, headColor, x, y, z, hasDesk = true, deskColor = 0xc8e6d9 }) {
+    const group = new THREE.Group();
+    group.position.set(x, y, z);
+
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.5, 0.36), mat(bodyColor));
+    body.position.y = 0.35;
+    body.castShadow = true;
+    group.add(body);
+
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.46, 0.44), mat(headColor));
+    head.position.y = 0.83;
+    head.castShadow = true;
+    group.add(head);
+
+    // 눈
+    const eyeGeo = new THREE.BoxGeometry(0.08, 0.08, 0.04);
+    const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    const lEye = new THREE.Mesh(eyeGeo, eyeMat); lEye.position.set(-0.12, 0.84, 0.23);
+    const rEye = new THREE.Mesh(eyeGeo, eyeMat); rEye.position.set(0.12, 0.84, 0.23);
+    group.add(lEye, rEye);
+
+    // 클릭 판정용 유저데이터
+    [body, head].forEach(m => { m.userData = { mention, label }; clickables.push(m); });
+
+    let lampMat = null;
+    if (hasDesk) {
+      const desk = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.52, 0.62), mat(deskColor));
+      desk.position.set(x, y + 0.26, z + 0.62);
+      office.add(desk);
+
+      const laptop = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.26, 0.05), mat(0x1e293b));
+      laptop.position.set(x, y + 0.65, z + 0.58);
+      office.add(laptop);
+
+      lampMat = mat(0x94a3b8, { emissive: 0x000000 });
+      const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.1, 12, 12), lampMat);
+      lamp.position.set(x + 0.4, y + 0.68, z + 0.58);
+      office.add(lamp);
+    }
+
+    office.add(group);
+
+    // HTML 말풍선 생성
+    const tag = document.createElement("div");
+    tag.className = "bubble-tag";
+    tag.textContent = label;
+    bubbleLayer.appendChild(tag);
+
+    characters[key] = { group, baseY: y, label, mention, tag, lampMat, isBot: key !== "boss" };
+  }
+
+  // 2층: 뮤즈(QA) + Gemini + ChatGPT + Claude
+  makeCharacter({ key: "muse",   label: "뮤즈",    mention: "@뮤즈 ",     bodyColor: 0x7c3aed, headColor: 0xede9fe, x: -1.8, y: 0.5, z: -0.25, deskColor: 0xe9d5ff });
+  makeCharacter({ key: "claude", label: "Claude",  mention: "@클로드 ",   bodyColor: 0xd97706, headColor: 0xea580c, x: -0.45, y: 0.5, z: -0.25, deskColor: 0xfde68a });
+  makeCharacter({ key: "gemini", label: "Gemini",  mention: "@제미나이 ", bodyColor: 0x0d9488, headColor: 0x2dd4bf, x: 0.9,  y: 0.5, z: -0.25, deskColor: 0xccfbf1 });
+  makeCharacter({ key: "gpt",    label: "ChatGPT", mention: "@지피티 ",   bodyColor: 0x334155, headColor: 0xf8fafc, x: 2.25, y: 0.5, z: -0.25, deskColor: 0xd1fae5 });
+
+  // 1층: 안지환 (대표)
+  makeCharacter({ key: "boss", label: "안지환", mention: "", bodyColor: 0x475569, headColor: 0xfde0c5, x: 0.25, y: -1.45, z: 0.15, hasDesk: false });
+
+  // 터치 회전 & 클릭(@멘션)
+  let dragging = false, moved = false, startX = 0, startY = 0;
+  const raycaster = new THREE.Raycaster();
+  const pointer = new THREE.Vector2();
+
+  canvas.addEventListener("pointerdown", e => {
+    dragging = true; moved = false; startX = e.clientX; startY = e.clientY;
+  });
+  canvas.addEventListener("pointermove", e => {
+    if (!dragging) return;
+    const dx = e.clientX - startX, dy = e.clientY - startY;
+    if (Math.abs(dx) > 4 || Math.abs(dy) > 4) moved = true;
+    camAngle -= dx * 0.008;
+    camPitch = Math.max(0.06, Math.min(0.65, camPitch + dy * 0.005));
+    startX = e.clientX; startY = e.clientY;
+  });
+  canvas.addEventListener("pointerup", e => {
+    dragging = false;
+    if (!moved) {
+      const rect = canvas.getBoundingClientRect();
+      pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects(clickables);
+      if (hits.length && hits[0].object.userData.mention) {
+        const m = hits[0].object.userData.mention;
+        if (!$input.value.startsWith(m)) $input.value = m + $input.value;
+        $input.focus();
+      }
+    }
+  });
+
+  function resizeThree() {
+    const w = $officeWrap.clientWidth || 320;
+    const h = $officeWrap.clientHeight || 240;
+    if (h < 10) return;
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    renderer.setSize(w, h, false);
+  }
+  window.addEventListener("resize", resizeThree);
+  resizeThree();
+
+  const tempV = new THREE.Vector3();
+  function animate(t) {
+    requestAnimationFrame(animate);
+    if ($officeWrap.classList.contains("collapsed")) return;
+
+    camera.position.set(
+      Math.sin(camAngle) * Math.cos(camPitch) * camDist,
+      0.8 + Math.sin(camPitch) * camDist,
+      Math.cos(camAngle) * Math.cos(camPitch) * camDist
+    );
+    camera.lookAt(0, 0.25, -0.2);
+
+    const w = $officeWrap.clientWidth, h = $officeWrap.clientHeight;
+    Object.entries(characters).forEach(([key, c], idx) => {
+      const working = c.isBot && statusState[key] === "working";
+      if (working) {
+        c.group.position.y = c.baseY + Math.abs(Math.sin(t * 0.01)) * 0.22;
+        c.group.rotation.y = Math.sin(t * 0.008) * 0.25;
+        if (c.lampMat) { c.lampMat.color.setHex(0x38bdf8); c.lampMat.emissive.setHex(0x0ea5e9); }
+        c.tag.textContent = `${c.label} 작업 중`;
+        c.tag.className = "bubble-tag working";
+      } else {
+        c.group.position.y = c.baseY + Math.sin(t * 0.002 + idx) * 0.02;
+        c.group.rotation.y = 0;
+        if (c.lampMat) { c.lampMat.color.setHex(0x94a3b8); c.lampMat.emissive.setHex(0x000000); }
+        c.tag.textContent = c.label;
+        c.tag.className = "bubble-tag";
+      }
+      // 3D 머리 위 좌표 -> HTML 말풍선 위치 투영
+      tempV.set(c.group.position.x, c.group.position.y + 1.38, c.group.position.z);
+      tempV.project(camera);
+      c.tag.style.left = ((tempV.x * 0.5 + 0.5) * w) + "px";
+      c.tag.style.top = ((-tempV.y * 0.5 + 0.5) * h) + "px";
+    });
+
+    renderer.render(scene, camera);
+  }
+  animate(0);
+
+  // 시작!
+  subscribeAll();
+</script>
+</body>
+</html>
