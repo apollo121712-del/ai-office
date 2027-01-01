@@ -528,6 +528,8 @@
         if (!data.ok) $workingText.textContent = "오류: " + (data.error || "응답 실패");
       } catch (err) {
         $workingText.textContent = "중계기 호출 오류: " + err.message;
+      } finally {
+        // 답변 완료 즉시 작업 중 표시 종료
         bots.forEach(b => db.ref(basePath + "/status/" + b).set("idle"));
       }
     }
