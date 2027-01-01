@@ -504,10 +504,11 @@
     if (/제미나이|gemini/i.test(text)) bots.push("gemini");
     if (/지피티|챗지피티|gpt/i.test(text)) bots.push("gpt");
     if (/클로드|claude/i.test(text)) bots.push("claude");
-    // @ 없이 말해도 반응: 안지환의 일반 메시지는 다른 AI 전원에게 전달
-    // (@뮤즈만 부른 경우는 뮤즈만 반응)
+    // @ 없이 말해도 반응: 안지환의 일반 메시지는 연결된 Gemini에게 전달
+    // (ChatGPT/Claude는 이름으로 부를 때만 호출해 작업 중 표시가 남지 않게 함)
+    // 뮤즈만 부른 경우는 뮤즈만 반응
     if (!bots.length && sender === "안지환" && !/뮤즈|muse/i.test(text)) {
-      bots.push("gemini", "gpt", "claude");
+      bots.push("gemini");
     }
 
     if (bots.length) {
