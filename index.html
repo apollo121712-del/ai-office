@@ -47,6 +47,15 @@
   .btn.pass-btn { border-color: rgba(34,197,94,.5); color: #86efac; }
   .btn.reject-btn { border-color: rgba(239,68,68,.5); color: #fca5a5; }
 
+  #installAppBtn { border-color: rgba(56,189,248,.65); color: #7dd3fc; font-weight: 700; white-space: nowrap; }
+  #installGuide { position: fixed; inset: 0; z-index: 9999; display: none; align-items: center; justify-content: center; background: rgba(2,6,23,.72); padding: 20px; }
+  #installGuide.open { display: flex; }
+  #installGuide .guide-card { background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 16px; padding: 20px; max-width: 360px; width: 100%; box-shadow: 0 20px 50px rgba(0,0,0,.5); }
+  #installGuide h2 { margin: 0 0 12px; font-size: 17px; }
+  #installGuide ol { margin: 0 0 12px; padding-left: 20px; line-height: 1.7; font-size: 14px; }
+  #installGuide p { margin: 0 0 16px; color: var(--muted); font-size: 13px; line-height: 1.6; }
+  #installGuideClose { width: 100%; padding: 10px; font-size: 14px; font-weight: 700; }
+
   /* 3D 사무실 영역 */
   #officeWrap {
     position: relative; height: 42vh; min-height: 220px; flex-shrink: 0;
@@ -200,6 +209,7 @@
 <header>
   <div class="brand"><span class="live-dot"></span> 안지환 AI 사무실</div>
   <div class="head-btns">
+    <button class="btn" id="installAppBtn" type="button">📱 앱 설치</button>
     <select id="senderSelect" title="보내는 사람">
       <option value="안지환">안지환</option>
       <option value="뮤즈">뮤즈(QA)</option>
@@ -862,6 +872,58 @@ if ("serviceWorker" in navigator) {
     });
   });
 }
+</script>
+
+<div id="installGuide" role="dialog" aria-modal="true" aria-labelledby="installGuideTitle">
+  <div class="guide-card">
+    <h2 id="installGuideTitle">📱 앱 설치 방법</h2>
+    <ol>
+      <li>Chrome 우측 상단 <b>⋮ 메뉴</b>를 누르세요.</li>
+      <li><b>설치 및 바로가기 만들기</b>를 누르세요.</li>
+      <li><b>설치</b>를 누르면 홈 화면에 앱이 생깁니다.</li>
+    </ol>
+    <p>이미 설치했거나 Muse 등 다른 앱 안에서 열었다면 설치 창이 뜨지 않을 수 있어요. 그럴 땐 Chrome 앱에서 이 주소를 직접 열어주세요.</p>
+    <button class="btn" id="installGuideClose" type="button">닫기</button>
+  </div>
+</div>
+<script>
+(function () {
+  var installBtn = document.getElementById("installAppBtn");
+  var guide = document.getElementById("installGuide");
+  var guideClose = document.getElementById("installGuideClose");
+  var deferredPrompt = null;
+  function isStandalone() {
+    return window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+  }
+  function hideInstallBtn() { if (installBtn) installBtn.style.display = "none"; }
+  if (isStandalone()) hideInstallBtn();
+  window.addEventListener("beforeinstallprompt", function (e) {
+    e.preventDefault();
+    deferredPrompt = e;
+    if (!isStandalone() && installBtn) installBtn.style.display = "";
+  });
+  window.addEventListener("appinstalled", function () {
+    deferredPrompt = null;
+    hideInstallBtn();
+    if (guide) guide.classList.remove("open");
+  });
+  if (installBtn) installBtn.addEventListener("click", function () {
+    if (deferredPrompt) {
+      var promptEvent = deferredPrompt;
+      deferredPrompt = null;
+      promptEvent.prompt();
+      if (promptEvent.userChoice) {
+        promptEvent.userChoice.then(function (choice) {
+          if (choice && choice.outcome === "accepted") hideInstallBtn();
+        }).catch(function () {});
+      }
+    } else if (guide) {
+      guide.classList.add("open");
+    }
+  });
+  if (guideClose) guideClose.addEventListener("click", function () { guide.classList.remove("open"); });
+  if (guide) guide.addEventListener("click", function (e) { if (e.target === guide) guide.classList.remove("open"); });
+})();
 </script>
 </body>
 </html>
