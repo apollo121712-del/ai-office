@@ -47,6 +47,8 @@
   .btn.pass-btn { border-color: rgba(34,197,94,.5); color: #86efac; }
   .btn.reject-btn { border-color: rgba(239,68,68,.5); color: #fca5a5; }
 
+  #approvalBanner { display: none; background: #f59e0b; color: #1c1005; font-weight: 800; font-size: 13px; text-align: center; padding: 8px 10px; flex-shrink: 0; }
+  #approvalBanner.show { display: block; animation: pulse 1.6s infinite; }
   #installAppBtn { border-color: rgba(56,189,248,.65); color: #7dd3fc; font-weight: 700; white-space: nowrap; }
   #installGuide { position: fixed; inset: 0; z-index: 9999; display: none; align-items: center; justify-content: center; background: rgba(2,6,23,.72); padding: 20px; }
   #installGuide.open { display: flex; }
@@ -218,6 +220,7 @@
     <button class="btn" id="openSettings">⚙️</button>
   </div>
 </header>
+<div id="approvalBanner">⏳ 승인 대기 중 — 메인 어플에서 승인 버튼을 눌러주세요</div>
 
 <div id="officeWrap">
   <canvas id="officeCanvas"></canvas>
@@ -306,7 +309,7 @@
   let activeFilter = "all";
   let searchQuery = "";
   // 상태값: working(작업 중) / idle(쉬는 중) / absent(미참석)
-  let statusState = { gemini: "idle", gpt: "absent", claude: "absent", muse: "idle", review: "none" };
+  let statusState = { gemini: "idle", gpt: "absent", claude: "absent", muse: "idle", review: "none", approval: "none" };
 
   const $msgs = document.getElementById("messages");
   const $loadMore = document.getElementById("loadMoreBtn");
@@ -436,7 +439,8 @@
         gpt: v.gpt || "absent",
         claude: v.claude || "absent",
         muse: v.muse || "idle",
-        review: v.review || "none"
+        review: v.review || "none",
+        approval: v.approval || "none"
       };
       updateStatusUI();
     });
@@ -451,6 +455,7 @@
     document.getElementById("btnMuseWork").classList.toggle("active", statusState.muse === "working");
     updateMonitorCanvas(label);
     updateReviewBoards(statusState.review);
+    document.getElementById("approvalBanner").classList.toggle("show", statusState.approval === "pending");
   }
 
   // ===== 4. 채팅 렌더링 =====
