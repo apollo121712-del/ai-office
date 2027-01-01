@@ -506,7 +506,7 @@
     if (/클로드|claude/i.test(text)) bots.push("claude");
     // @ 없이 말해도 반응: 안지환의 일반 메시지는 다른 AI 전원에게 전달
     // (@뮤즈만 부른 경우는 뮤즈만 반응)
-    if (!bots.length && sender === "안지환" && !/@뮤즈|@muse/i.test(text)) {
+    if (!bots.length && sender === "안지환" && !/뮤즈|muse/i.test(text)) {
       bots.push("gemini", "gpt", "claude");
     }
 
