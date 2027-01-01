@@ -63,21 +63,33 @@
   .office-bubbles { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
   .bubble-tag {
     position: absolute; transform: translate(-50%, -100%);
+    display: flex; flex-direction: column; align-items: center; gap: 2px;
+    white-space: nowrap; pointer-events: none;
+  }
+  .tag-status {
+    border-radius: 999px; padding: 1px 7px; font-size: 9px; font-weight: 800;
+    line-height: 1.5; box-shadow: 0 2px 6px rgba(0,0,0,.3);
+    border: 1px solid #cbd5e1; background: rgba(255,255,255,.94); color: #475569;
+  }
+  .tag-name {
     background: rgba(255,255,255,.94); color: #0f172a;
     border-radius: 10px; padding: 2px 7px; font-size: 10px; font-weight: 700;
-    white-space: nowrap; box-shadow: 0 2px 6px rgba(0,0,0,.3);
-    border: 1px solid #cbd5e1;
+    box-shadow: 0 2px 6px rgba(0,0,0,.3); border: 1px solid #cbd5e1;
   }
-  .bubble-tag.working {
+  .bubble-tag.working .tag-status {
     background: #0f172a; color: #38bdf8; border-color: #38bdf8;
   }
-  /* 참석 중인 AI 이름은 볼드, 미참석 AI 이름은 연한 회색 */
-  .bubble-tag.online { font-weight: 900; color: #020617; font-size: 11px; border: 2px solid #020617; }
-  .bubble-tag.offline { font-weight: 400; color: #b6bcc6; background: rgba(229,231,235,.85); border-color: #d1d5db; opacity: .75; }
-  .bubble-tag.working::after {
+  .bubble-tag.working .tag-status::after {
     content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%;
     background: #38bdf8; margin-left: 4px; animation: pulse 1s infinite;
   }
+  .bubble-tag.resting .tag-status {
+    background: #ecfdf5; color: #047857; border-color: #6ee7b7;
+  }
+  .bubble-tag.absent .tag-status {
+    background: #f1f5f9; color: #94a3b8; border-color: #cbd5e1;
+  }
+  .bubble-tag.absent .tag-name { opacity: .65; }
   @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .25; } }
 
   /* 검색 / 필터 바 */
@@ -238,7 +250,7 @@
     <button class="chip" data-mention="@제미나이 이거 개선/발전 포인트 정리해줘: ">개선요청</button>
   </div>
   <div class="input-row">
-    <textarea id="msgInput" rows="1" placeholder="메시지 입력 (@ 없이 말해도 AI들이 반응)"></textarea>
+    <textarea id="msgInput" rows="1" placeholder="메시지 입력 (@제미나이 호출 시 사무실 가동)"></textarea>
     <button id="sendBtn">전송</button>
   </div>
 </footer>
@@ -278,7 +290,8 @@
   let allMessages = [];
   let activeFilter = "all";
   let searchQuery = "";
-  let statusState = { gemini: "idle", gpt: "idle", claude: "idle", muse: "idle", review: "none" };
+  // 상태값: working(작업 중) / idle(쉬는 중) / absent(미참석)
+  let statusState = { gemini: "idle", gpt: "absent", claude: "absent", muse: "idle", review: "none" };
 
   const $msgs = document.getElementById("messages");
   const $loadMore = document.getElementById("loadMoreBtn");
@@ -407,8 +420,8 @@
       const v = snap.val() || {};
       statusState = {
         gemini: v.gemini || "idle",
-        gpt: v.gpt || "idle",
-        claude: v.claude || "idle",
+        gpt: v.gpt || "absent",
+        claude: v.claude || "absent",
         muse: v.muse || "idle",
         review: v.review || "none"
       };
@@ -504,15 +517,9 @@
     });
 
     const bots = [];
-    if (/제미나이|gemini/i.test(text)) bots.push("gemini");
-    if (/지피티|챗지피티|gpt/i.test(text)) bots.push("gpt");
-    if (/클로드|claude/i.test(text)) bots.push("claude");
-    // @ 없이 말해도 반응: 안지환의 일반 메시지는 연결된 Gemini에게 전달
-    // (ChatGPT/Claude는 이름으로 부를 때만 호출해 작업 중 표시가 남지 않게 함)
-    // 뮤즈만 부른 경우는 뮤즈만 반응
-    if (!bots.length && sender === "안지환" && !/뮤즈|muse/i.test(text)) {
-      bots.push("gemini");
-    }
+    if (/@제미나이|@gemini/i.test(text)) bots.push("gemini");
+    if (/@지피티|@gpt|@챗지피티/i.test(text)) bots.push("gpt");
+    if (/@클로드|@claude/i.test(text)) bots.push("claude");
 
     if (bots.length) {
       if (!gasUrl) {
@@ -521,23 +528,16 @@
       }
       // 즉시 3D 사무실에 작업 중 표시
       bots.forEach(b => db.ref(basePath + "/status/" + b).set("working"));
-      // 중계기가 @호출만 알아듣는 경우를 위해, 이름만 부른 호출은 @를 붙여 전달
-      let relayText = text;
-      if (bots.includes("gemini") && !/@제미나이|@gemini/i.test(relayText)) relayText = "@제미나이 " + relayText;
-      if (bots.includes("gpt") && !/@지피티|@gpt|@챗지피티/i.test(relayText)) relayText = "@지피티 " + relayText;
-      if (bots.includes("claude") && !/@클로드|@claude/i.test(relayText)) relayText = "@클로드 " + relayText;
       try {
         const res = await fetch(gasUrl, {
           method: "POST",
           headers: { "Content-Type": "text/plain;charset=utf-8" },
-          body: JSON.stringify({ sender, role: "user", text: relayText, basePath })
+          body: JSON.stringify({ sender, role: "user", text, basePath })
         });
         const data = await res.json();
         if (!data.ok) $workingText.textContent = "오류: " + (data.error || "응답 실패");
       } catch (err) {
         $workingText.textContent = "중계기 호출 오류: " + err.message;
-      } finally {
-        // 답변 완료 즉시 작업 중 표시 종료
         bots.forEach(b => db.ref(basePath + "/status/" + b).set("idle"));
       }
     }
@@ -729,13 +729,23 @@
 
     office.add(group);
 
-    // HTML 말풍선 생성
+    // HTML 말풍선 생성: AI는 상태(위) + 이름(아래, 항상 유지), 대표는 이름만
     const tag = document.createElement("div");
     tag.className = "bubble-tag";
-    tag.textContent = label;
+    let statusEl = null;
+    if (key !== "boss") {
+      statusEl = document.createElement("span");
+      statusEl.className = "tag-status";
+      statusEl.textContent = "쉬는 중";
+      tag.appendChild(statusEl);
+    }
+    const nameEl = document.createElement("span");
+    nameEl.className = "tag-name";
+    nameEl.textContent = label;
+    tag.appendChild(nameEl);
     bubbleLayer.appendChild(tag);
 
-    characters[key] = { group, baseY: y, label, mention, tag, lampMat, isBot: key !== "boss" };
+    characters[key] = { group, baseY: y, label, mention, tag, statusEl, lampMat, isBot: key !== "boss", shownState: "" };
   }
 
   // 2층: 뮤즈(QA) + Gemini + ChatGPT + Claude
@@ -804,20 +814,24 @@
 
     const w = $officeWrap.clientWidth, h = $officeWrap.clientHeight;
     Object.entries(characters).forEach(([key, c], idx) => {
-      const working = c.isBot && statusState[key] === "working";
-      const presence = ["muse", "gemini", "boss"].includes(key) ? "online" : "offline";
-      if (working) {
+      const state = !c.isBot ? "boss"
+        : statusState[key] === "working" ? "working"
+        : statusState[key] === "absent" ? "absent" : "resting";
+      if (state === "working") {
         c.group.position.y = c.baseY + Math.abs(Math.sin(t * 0.01)) * 0.22;
         c.group.rotation.y = Math.sin(t * 0.008) * 0.25;
         if (c.lampMat) { c.lampMat.color.setHex(0x38bdf8); c.lampMat.emissive.setHex(0x0ea5e9); }
-        c.tag.textContent = `${c.label} 작업 중`;
-        c.tag.className = "bubble-tag working " + presence;
       } else {
         c.group.position.y = c.baseY + Math.sin(t * 0.002 + idx) * 0.02;
         c.group.rotation.y = 0;
         if (c.lampMat) { c.lampMat.color.setHex(0x94a3b8); c.lampMat.emissive.setHex(0x000000); }
-        c.tag.textContent = c.label;
-        c.tag.className = "bubble-tag " + presence;
+      }
+      // 상태 표시는 이름 위에, 이름 자체는 바꾸지 않는다
+      if (c.statusEl && c.shownState !== state) {
+        c.shownState = state;
+        c.tag.className = "bubble-tag " + state;
+        c.statusEl.textContent = state === "working" ? "작업 중"
+          : state === "absent" ? "미참석" : "쉬는 중";
       }
       // 3D 머리 위 좌표 -> HTML 말풍선 위치 투영
       tempV.set(c.group.position.x, c.group.position.y + 1.38, c.group.position.z);
