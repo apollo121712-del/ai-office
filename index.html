@@ -335,9 +335,7 @@
     $input.style.height = "40px";
     $input.style.height = Math.min($input.scrollHeight, 100) + "px";
   });
-  $input.addEventListener("keydown", e => {
-    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendMessage(); }
-  });
+  // Enter는 줄바꿈, 전송은 버튼으로만
   document.getElementById("sendBtn").onclick = sendMessage;
 
   $toggleOffice.onclick = () => {
