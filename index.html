@@ -415,6 +415,44 @@
     subscribeStatus();
   }
 
+  // AI-to-AI relay (2027-01-02 승인): 뮤즈의 @제미나이 요청도 중계한다.
+  // 페이지가 열려 있고 GAS URL이 이 브라우저에 저장돼 있을 때만 동작한다.
+  const relaySeenIds = new Set();
+  let relayInitialized = false;
+  const MAX_AI_STREAK = 6; // 핑퐁 방지: 안지환 메시지 없이 이어지는 AI 메시지 최대치
+
+  function aiStreak() {
+    let streak = 0;
+    for (const m of allMessages) {
+      if (m.sender === "안지환") streak = 0;
+      else if (m.role === "ai" || ["뮤즈", "Gemini", "ChatGPT", "Claude"].includes(m.sender)) streak++;
+    }
+    return streak;
+  }
+
+  async function relayMuseRequest(m) {
+    if (!gasUrl) return;
+    // 여러 페이지가 열려 있어도 한 곳만 중계하도록 클레임
+    const claim = await db.ref(basePath + "/status/relayClaim/" + m.id)
+      .transaction(cur => (cur === null ? Date.now() : undefined));
+    if (!claim.committed) return;
+    const relayText = m.text + "\n\n[공유 룰] 사무실 작업은 4단계로 공유하세요: 1차 요청 확인 / 2차 진행 여부+예상 완료시간 / 3차 50% 진척(10분 내 완료 시 생략) / 최종 결과. 뮤즈에게 답할 때는 @뮤즈를 붙여주세요.";
+    db.ref(basePath + "/status/gemini").set("working");
+    try {
+      const res = await fetch(gasUrl, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({ sender: "뮤즈", role: "ai", text: relayText, basePath })
+      });
+      const data = await res.json();
+      if (!data.ok) $workingText.textContent = "오류: " + (data.error || "응답 실패");
+    } catch (err) {
+      $workingText.textContent = "중계기 호출 오류: " + err.message;
+    } finally {
+      db.ref(basePath + "/status/gemini").set("idle");
+    }
+  }
+
   function subscribeMessages() {
     if (msgRef) msgRef.off();
     msgRef = db.ref(basePath + "/messages").orderByChild("timestamp").limitToLast(loadLimit);
@@ -426,6 +464,18 @@
         .sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
       $loadMore.style.display = allMessages.length >= loadLimit ? "inline-block" : "none";
       renderMessages(wasAtBottom);
+      if (!relayInitialized) {
+        allMessages.forEach(m => relaySeenIds.add(m.id));
+        relayInitialized = true;
+        return;
+      }
+      for (const m of allMessages) {
+        if (relaySeenIds.has(m.id)) continue;
+        relaySeenIds.add(m.id);
+        if (m.sender === "뮤즈" && /@제미나이|@gemini/i.test(m.text || "") && aiStreak() <= MAX_AI_STREAK) {
+          relayMuseRequest(m);
+        }
+      }
     });
   }
 
