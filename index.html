@@ -419,13 +419,15 @@
   // 페이지가 열려 있고 GAS URL이 이 브라우저에 저장돼 있을 때만 동작한다.
   const relaySeenIds = new Set();
   let relayInitialized = false;
-  const MAX_AI_STREAK = 6; // 핑퐁 방지: 안지환 메시지 없이 이어지는 AI 메시지 최대치
+  const MAX_AI_STREAK = 12; // 핑퐁 방지: 안지환 메시지 없이 이어지는 본문 AI 메시지 최대치 (왕복 6회)
+  const ACK_TEXTS = ["네, 확인했어요. 바로 답할게요.", "네, 여기 있어요. 테스트 완료예요."];
 
   function aiStreak() {
     let streak = 0;
     for (const m of allMessages) {
       if (m.sender === "안지환") streak = 0;
-      else if (m.role === "ai" || ["뮤즈", "Gemini", "ChatGPT", "Claude"].includes(m.sender)) streak++;
+      else if ((m.role === "ai" || ["뮤즈", "Gemini", "ChatGPT", "Claude"].includes(m.sender))
+               && !ACK_TEXTS.includes((m.text || "").trim())) streak++;
     }
     return streak;
   }
