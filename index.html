@@ -316,9 +316,19 @@
   let allMessages = [];
   let activeFilter = "all";
   let searchQuery = "";
-  // 상태값: working(작업 중) / idle(쉬는 중) / absent(미참석)
+  // 상태값(2027-01-02 AI 상태 최적화): working(작업 중) / waiting(대기 중: 다른 AI 결과 대기+후속 작업) / idle(쉬는 중: 대기·후속 없음) / absent(미참석)
   let statusState = { gemini: "idle", gpt: "absent", claude: "absent", muse: "idle", review: "none", approval: "none" };
 
+  // 각 AI가 시작·대기·완료 시점에 상태+한줄요약+예상완료+갱신시각을 함께 갱신
+  function setAiStatus(key, state, task, expectedMinutes) {
+    const now = Date.now();
+    const upd = {};
+    upd[key] = state;
+    upd[key + "_task"] = String(task || "").replace(/\s+/g, " ").slice(0, 60);
+    upd[key + "_expected_done"] = expectedMinutes ? now + expectedMinutes * 60000 : 0;
+    upd[key + "_updated_at"] = now;
+    return db.ref(basePath + "/status").update(upd);
+  }
   const $msgs = document.getElementById("messages");
   const $loadMore = document.getElementById("loadMoreBtn");
   const $input = document.getElementById("msgInput");
@@ -410,8 +420,8 @@
     db.ref(basePath + "/status/review").set(next);
   };
   document.getElementById("btnMuseWork").onclick = () => {
-    const next = statusState.muse === "working" ? "idle" : "working";
-    db.ref(basePath + "/status/muse").set(next);
+    if (statusState.muse === "working") setAiStatus("muse", "idle", "쉬는 중", 0);
+    else setAiStatus("muse", "working", "작업 중", 10);
   };
 
   // ===== 3. Firebase 구독 =====
@@ -447,7 +457,7 @@
       .transaction(cur => (cur === null ? Date.now() : undefined));
     if (!claim.committed) return;
     const relayText = "[뮤즈(QA)의 요청입니다]\n" + m.text + "\n\n[공유 룰] 사무실 작업은 4단계로 공유하세요: 1차 요청 확인 / 2차 진행 여부+예상 완료시간 / 3차 50% 진척(10분 내 완료 시 생략) / 최종 결과. 뮤즈에게 답할 때는 @뮤즈를 붙여주세요.";
-    db.ref(basePath + "/status/gemini").set("working");
+    setAiStatus("gemini", "working", "뮤즈 요청 처리 중", 3);
     try {
       const res = await fetch(gasUrl, {
         method: "POST",
@@ -464,7 +474,7 @@
       db.ref(basePath + "/status/relayDebug").set({ id: m.id, ok: false, error: String(err && err.message || err), at: Date.now() });
       $workingText.textContent = "중계기 호출 오류: " + err.message;
     } finally {
-      db.ref(basePath + "/status/gemini").set("idle");
+      setAiStatus("gemini", "idle", "쉬는 중", 0);
     }
   }
 
@@ -520,8 +530,10 @@
   function updateStatusUI() {
     const names = { gemini: "Gemini", gpt: "ChatGPT", claude: "Claude", muse: "뮤즈" };
     const working = Object.keys(names).filter(k => statusState[k] === "working").map(k => names[k]);
-    const label = working.length ? `${working.join(" · ")} 작업 중...` : "대기 중";
-    $workingText.textContent = working.length ? `⚡ ${label}` : "모든 AI 대기 중";
+    const waiting = Object.keys(names).filter(k => statusState[k] === "waiting").map(k => names[k]);
+    const label = working.length ? `${working.join(" · ")} 작업 중...`
+      : waiting.length ? `${waiting.join(" · ")} 대기 중` : "쉬는 중";
+    $workingText.textContent = working.length ? `⚡ ${label}` : label;
     $hudStatus.textContent = `${label}${statusState.review === "pass" ? " | 통과" : statusState.review === "reject" ? " | 반려" : ""}`;
     document.getElementById("btnMuseWork").classList.toggle("active", statusState.muse === "working");
     updateMonitorCanvas();
@@ -685,7 +697,7 @@
         return;
       }
       // 즉시 3D 사무실에 작업 중 표시
-      bots.forEach(b => db.ref(basePath + "/status/" + b).set("working"));
+      const prevStates = {}; bots.forEach(b => { prevStates[b] = statusState[b]; setAiStatus(b, "working", "호출 응답 중", 3); });
       try {
         const res = await fetch(gasUrl, {
           method: "POST",
@@ -697,7 +709,7 @@
       } catch (err) {
         $workingText.textContent = "중계기 호출 오류: " + err.message;
       } finally {
-        bots.forEach(b => db.ref(basePath + "/status/" + b).set("idle"));
+        bots.forEach(b => prevStates[b] === "absent" ? setAiStatus(b, "absent", "미참석", 0) : setAiStatus(b, "idle", "쉬는 중", 0));
       }
     }
   }
@@ -816,32 +828,27 @@
   monitor.position.set(1.8, -0.55, 1.35); // 1층 앞쪽 끝 (카메라 쪽)
   office.add(monitor);
 
-  function latestTaskText(key, senderNames) {
-    const task = statusState[key + "_task"];
-    if (task) return String(task);
-    for (let i = allMessages.length - 1; i >= 0; i--) {
-      const m = allMessages[i];
-      if (m.bot === key || senderNames.includes(m.sender)) {
-        return String(m.text || "").replace(/\s+/g, " ").slice(0, 42);
-      }
-    }
-    return "";
+  function latestTaskText(key) {
+    // 모니터에는 대화 원문을 넣지 않는다: 상태 한줄 요약(_task)만 사용
+    return String(statusState[key + "_task"] || "").replace(/\s+/g, " ").slice(0, 42);
   }
-  // 통일 상태 한 줄: 모니터와 머리 위 라벨이 같은 소스/우선순위 사용
-  // 우선순위: 승인 대기 > 작업 중+작업내용(지연 포함) > 대기 중 > 미참석
-  function unifiedStatusLine(key, senders) {
+  // 통일 상태 한 줄: 모니터(각 AI 행)와 머리 위 라벨이 같은 소스/우선순위 사용
+  // 우선순위: 승인 대기 > 작업 중(지연 포함) > 대기 중 > 쉬는 중 > 미참석
+  function unifiedStatusLine(key) {
     const st = statusState[key] || "idle";
     if (key === "muse" && statusState.approval === "pending")
-      return { state: "approval", label: "승인 대기", task: "메인 어플 승인 필요" };
-    if (st === "absent") return { state: "absent", label: "미참석", task: "아직 참여하지 않았어요" };
+      return { state: "approval", label: "[승인 대기]", task: "메인 어플 승인 필요" };
+    if (st === "absent") return { state: "absent", label: "[미참석]", task: "아직 참여하지 않았어요" };
     if (st === "working") {
       const exp = Number(statusState[key + "_expected_done"] || 0);
       const delayed = exp && Date.now() > exp;
       return { state: delayed ? "delayed" : "working",
-               label: delayed ? "작업 중 · 지연" : "작업 중",
-               task: latestTaskText(key, senders) || "작업 중" };
+               label: delayed ? "[지연] 작업 중" : "[작업 중]",
+               task: latestTaskText(key) || "작업 중" };
     }
-    return { state: "resting", label: "대기 중", task: latestTaskText(key, senders) };
+    if (st === "waiting")
+      return { state: "waiting", label: "[대기 중]", task: latestTaskText(key) || "다른 AI 결과 대기" };
+    return { state: "resting", label: "[쉬는 중]", task: "" };
   }
   function updateMonitorCanvas() {
     const rows = [
@@ -856,7 +863,7 @@
     monCtx.fillText("AI 사무실 상태", 40, 48);
     rows.forEach(([key, label, senders, color], i) => {
       const y = 128 + i * 96;
-      const uni = unifiedStatusLine(key, senders);
+      const uni = unifiedStatusLine(key);
       const st = uni.state;
       const stateLabel = uni.label;
       monCtx.fillStyle = color;
@@ -864,7 +871,7 @@
       monCtx.fillStyle = st === "absent" ? "#64748b" : "#f8fafc";
       monCtx.font = "bold 50px sans-serif";
       monCtx.fillText(label, 96, y);
-      monCtx.fillStyle = st === "delayed" ? "#f87171" : st === "approval" ? "#fbbf24" : st === "working" ? "#38bdf8" : st === "absent" ? "#64748b" : "#a3e635";
+      monCtx.fillStyle = st === "delayed" ? "#f87171" : st === "approval" ? "#fbbf24" : st === "working" ? "#38bdf8" : st === "absent" ? "#64748b" : st === "waiting" ? "#fbbf24" : "#a3e635";
       monCtx.font = "bold 44px sans-serif"; monCtx.textAlign = "right";
       monCtx.fillText(stateLabel, 984, y);
       monCtx.textAlign = "left";
@@ -1035,8 +1042,8 @@
         c.shownState = shownKey;
         c.tag.className = "bubble-tag " + state;
         const sendersMap = { muse: ["뮤즈"], gemini: ["Gemini", "제미나이"], claude: ["Claude", "클로드"], gpt: ["ChatGPT", "지피티"] };
-        const uni = unifiedStatusLine(key, sendersMap[key] || []);
-        c.statusEl.textContent = (uni.state === "working" || uni.state === "delayed") && uni.task
+        const uni = unifiedStatusLine(key);
+        c.statusEl.textContent = (uni.state === "working" || uni.state === "delayed" || uni.state === "waiting") && uni.task
           ? `${uni.label} · ${String(uni.task).slice(0, 14)}` : uni.label;
       }
       // 3D 머리 위 좌표 -> HTML 말풍선 위치 투영
