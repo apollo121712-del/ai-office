@@ -47,7 +47,7 @@
   .btn.pass-btn { border-color: rgba(34,197,94,.5); color: #86efac; }
   .btn.reject-btn { border-color: rgba(239,68,68,.5); color: #fca5a5; }
 
-  #approvalBanner { display: none; background: #f59e0b; color: #1c1005; font-weight: 800; font-size: 13px; text-align: center; padding: 8px 10px; flex-shrink: 0; }
+  #approvalBanner { display: none; position: fixed; right: 12px; bottom: calc(env(safe-area-inset-bottom, 0px) + 118px); z-index: 9998; max-width: min(250px, calc(100vw - 24px)); background: #f59e0b; color: #1c1005; font-weight: 800; font-size: 13px; line-height: 1.35; text-align: left; text-decoration: none; padding: 10px 12px; border-radius: 14px; box-shadow: 0 10px 28px rgba(0,0,0,.45); cursor: pointer; }
   #approvalBanner.show { display: block; animation: pulse 1.6s infinite; }
   #installAppBtn { border-color: rgba(56,189,248,.65); color: #7dd3fc; font-weight: 700; white-space: nowrap; }
   #installGuide { position: fixed; inset: 0; z-index: 9999; display: none; align-items: center; justify-content: center; background: rgba(2,6,23,.72); padding: 20px; }
@@ -220,7 +220,7 @@
     <button class="btn" id="openSettings">⚙️</button>
   </div>
 </header>
-<div id="approvalBanner">⏳ 승인 대기 중 — 메인 어플에서 승인 버튼을 눌러주세요</div>
+<a id="approvalBanner" href="https://muse.ai" target="_blank" rel="noopener noreferrer">⏳ 승인 대기 — 눌러서 메인 어플로 이동</a>
 
 <div id="officeWrap">
   <canvas id="officeCanvas"></canvas>
@@ -535,9 +535,17 @@
     });
 
     const bots = [];
-    if (/@제미나이|@gemini/i.test(text)) bots.push("gemini");
-    if (/@지피티|@gpt|@챗지피티/i.test(text)) bots.push("gpt");
-    if (/@클로드|@claude/i.test(text)) bots.push("claude");
+    if (sender === "안지환") {
+      if (/제미나이|gemini/i.test(text)) bots.push("gemini");
+      if (/지피티|챗지피티|gpt/i.test(text)) bots.push("gpt");
+      if (/클로드|클라우드|claude/i.test(text)) bots.push("claude");
+      // @/이름 없이 말한 일반 메시지는 제미나이만 호출 (뮤즈 호출은 제외)
+      if (!bots.length && !/뮤즈|muse/i.test(text)) bots.push("gemini");
+    }
+    // 중계기(GAS)는 @멘션으로 라우팅하므로, 표시 메시지는 그대로 두고 중계용 텍스트에만 @를 붙인다
+    let relayText = text;
+    const mentions = { gemini: ["@제미나이", /@제미나이|@gemini/i], gpt: ["@지피티", /@지피티|@gpt|@챗지피티/i], claude: ["@클로드", /@클로드|@claude/i] };
+    bots.forEach(b => { if (!mentions[b][1].test(relayText)) relayText = mentions[b][0] + " " + relayText; });
 
     if (bots.length) {
       if (!gasUrl) {
@@ -550,12 +558,13 @@
         const res = await fetch(gasUrl, {
           method: "POST",
           headers: { "Content-Type": "text/plain;charset=utf-8" },
-          body: JSON.stringify({ sender, role: "user", text, basePath })
+          body: JSON.stringify({ sender, role: "user", text: relayText, basePath })
         });
         const data = await res.json();
         if (!data.ok) $workingText.textContent = "오류: " + (data.error || "응답 실패");
       } catch (err) {
         $workingText.textContent = "중계기 호출 오류: " + err.message;
+      } finally {
         bots.forEach(b => db.ref(basePath + "/status/" + b).set("idle"));
       }
     }
