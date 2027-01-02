@@ -479,6 +479,7 @@
         .sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
       $loadMore.style.display = allMessages.length >= loadLimit ? "inline-block" : "none";
       renderMessages(wasAtBottom);
+      if (typeof updateMonitorCanvas === "function") updateMonitorCanvas();
       if (!relayInitialized) {
         allMessages.forEach(m => relaySeenIds.add(m.id));
         relayInitialized = true;
@@ -504,7 +505,9 @@
         claude: v.claude || "absent",
         muse: v.muse || "idle",
         review: v.review || "none",
-        approval: v.approval || "none"
+        approval: v.approval || "none",
+        muse_task: v.muse_task || "", gemini_task: v.gemini_task || "",
+        gpt_task: v.gpt_task || "", claude_task: v.claude_task || ""
       };
       updateStatusUI();
     });
@@ -517,7 +520,7 @@
     $workingText.textContent = working.length ? `⚡ ${label}` : "모든 AI 대기 중";
     $hudStatus.textContent = `${label}${statusState.review === "pass" ? " | 통과" : statusState.review === "reject" ? " | 반려" : ""}`;
     document.getElementById("btnMuseWork").classList.toggle("active", statusState.muse === "working");
-    updateMonitorCanvas(label);
+    updateMonitorCanvas();
     updateReviewBoards(statusState.review);
     document.getElementById("approvalBanner").classList.toggle("show", statusState.approval === "pending");
   }
@@ -797,35 +800,62 @@
     }
   }
 
-  // 1층 대형 상태 모니터
+  // 1층 대형 상태 모니터 (1층 절반 크기, 앞으로 당김 — 2027-01-02 승인)
   const monCv = document.createElement("canvas");
-  monCv.width = 512; monCv.height = 256;
+  monCv.width = 1024; monCv.height = 512;
   const monCtx = monCv.getContext("2d");
   const monTex = new THREE.CanvasTexture(monCv);
   const monitor = new THREE.Mesh(
-    new THREE.BoxGeometry(2.5, 1.2, 0.14),
+    new THREE.BoxGeometry(3.6, 1.8, 0.14),
     new THREE.MeshBasicMaterial({ map: monTex })
   );
-  monitor.position.set(1.85, -0.45, -1.75);
+  monitor.position.set(1.65, -0.55, -1.15);
   office.add(monitor);
 
-  function updateMonitorCanvas(text) {
-    monCtx.fillStyle = "#0f172a"; monCtx.fillRect(0, 0, 512, 256);
-    const bars = ["#ef4444", "#f59e0b", "#22c55e", "#06b6d4", "#6366f1"];
-    bars.forEach((c, i) => {
-      monCtx.fillStyle = c; monCtx.globalAlpha = 0.25;
-      monCtx.fillRect(i * 102, 0, 102, 256);
+  function latestTaskText(key, senderNames) {
+    const task = statusState[key + "_task"];
+    if (task) return String(task);
+    for (let i = allMessages.length - 1; i >= 0; i--) {
+      const m = allMessages[i];
+      if (m.bot === key || senderNames.includes(m.sender)) {
+        return String(m.text || "").replace(/\s+/g, " ").slice(0, 42);
+      }
+    }
+    return "";
+  }
+  function updateMonitorCanvas() {
+    const rows = [
+      ["muse", "뮤즈(QA)", ["뮤즈"], "#a78bfa"],
+      ["gemini", "Gemini", ["Gemini", "제미나이"], "#2dd4bf"],
+      ["claude", "Claude", ["Claude", "클로드"], "#fb923c"],
+      ["gpt", "ChatGPT", ["ChatGPT", "지피티"], "#94a3b8"],
+    ];
+    monCtx.fillStyle = "#0f172a"; monCtx.fillRect(0, 0, 1024, 512);
+    monCtx.fillStyle = "#f8fafc"; monCtx.font = "bold 44px sans-serif";
+    monCtx.textAlign = "left"; monCtx.textBaseline = "middle";
+    monCtx.fillText("AI 사무실 상태", 40, 48);
+    rows.forEach(([key, label, senders, color], i) => {
+      const y = 128 + i * 96;
+      const st = statusState[key] || "idle";
+      const stateLabel = st === "working" ? "작업 중" : st === "absent" ? "미참석" : "대기 중";
+      monCtx.fillStyle = color;
+      monCtx.beginPath(); monCtx.arc(62, y, 16, 0, Math.PI * 2); monCtx.fill();
+      monCtx.fillStyle = st === "absent" ? "#64748b" : "#f8fafc";
+      monCtx.font = "bold 42px sans-serif";
+      monCtx.fillText(label, 96, y);
+      monCtx.fillStyle = st === "working" ? "#38bdf8" : st === "absent" ? "#64748b" : "#a3e635";
+      monCtx.font = "bold 38px sans-serif"; monCtx.textAlign = "right";
+      monCtx.fillText(stateLabel, 984, y);
+      monCtx.textAlign = "left";
+      const task = st === "absent" ? "아직 참여하지 않았어요" : latestTaskText(key, senders);
+      if (task) {
+        monCtx.fillStyle = "#cbd5e1"; monCtx.font = "30px sans-serif";
+        monCtx.fillText(task.slice(0, 34), 96, y + 42);
+      }
     });
-    monCtx.globalAlpha = 1;
-    monCtx.fillStyle = "rgba(15,23,42,0.82)";
-    monCtx.fillRect(46, 86, 420, 84);
-    monCtx.fillStyle = text.includes("작업") ? "#38bdf8" : "#f8fafc";
-    monCtx.font = "bold 40px sans-serif";
-    monCtx.textAlign = "center"; monCtx.textBaseline = "middle";
-    monCtx.fillText(text, 256, 128);
     monTex.needsUpdate = true;
   }
-  updateMonitorCanvas("대기 중");
+  updateMonitorCanvas();
 
   // 1층 소파
   const sofa = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.45, 0.85), mat(0xd8e2c5));
