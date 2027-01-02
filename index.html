@@ -809,7 +809,7 @@
     new THREE.BoxGeometry(3.6, 1.8, 0.14),
     new THREE.MeshBasicMaterial({ map: monTex })
   );
-  monitor.position.set(1.65, -0.55, -1.15);
+  monitor.position.set(1.8, -0.55, 1.35); // 1층 앞쪽 끝 (카메라 쪽)
   office.add(monitor);
 
   function latestTaskText(key, senderNames) {
@@ -841,15 +841,15 @@
       monCtx.fillStyle = color;
       monCtx.beginPath(); monCtx.arc(62, y, 16, 0, Math.PI * 2); monCtx.fill();
       monCtx.fillStyle = st === "absent" ? "#64748b" : "#f8fafc";
-      monCtx.font = "bold 42px sans-serif";
+      monCtx.font = "bold 50px sans-serif";
       monCtx.fillText(label, 96, y);
       monCtx.fillStyle = st === "working" ? "#38bdf8" : st === "absent" ? "#64748b" : "#a3e635";
-      monCtx.font = "bold 38px sans-serif"; monCtx.textAlign = "right";
+      monCtx.font = "bold 44px sans-serif"; monCtx.textAlign = "right";
       monCtx.fillText(stateLabel, 984, y);
       monCtx.textAlign = "left";
       const task = st === "absent" ? "아직 참여하지 않았어요" : latestTaskText(key, senders);
       if (task) {
-        monCtx.fillStyle = "#cbd5e1"; monCtx.font = "30px sans-serif";
+        monCtx.fillStyle = "#cbd5e1"; monCtx.font = "34px sans-serif";
         monCtx.fillText(task.slice(0, 34), 96, y + 42);
       }
     });
