@@ -546,6 +546,8 @@
     let relayText = text;
     const mentions = { gemini: ["@제미나이", /@제미나이|@gemini/i], gpt: ["@지피티", /@지피티|@gpt|@챗지피티/i], claude: ["@클로드", /@클로드|@claude/i] };
     bots.forEach(b => { if (!mentions[b][1].test(relayText)) relayText = mentions[b][0] + " " + relayText; });
+    // 4단계 공유 룰 (2027-01-02 승인): 중계용 텍스트에만 지시를 붙인다 (표시 메시지 unchanged)
+    if (bots.length) relayText += "\n\n[공유 룰] 사무실 작업은 4단계로 공유하세요: 1차 요청 확인 / 2차 진행 여부+예상 완료시간 / 3차 50% 진척(10분 내 완료 시 생략) / 최종 결과. 긴 작업이면 먼저 진행 여부와 예상 완료시간을 밝히고, 답은 단계가 드러나게 구조화하세요.";
 
     if (bots.length) {
       if (!gasUrl) {
