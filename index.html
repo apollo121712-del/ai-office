@@ -180,6 +180,11 @@
     border-radius: 999px; padding: 4px 10px; font-size: 11.5px; white-space: nowrap; cursor: pointer;
   }
   .input-row { display: flex; gap: 6px; align-items: flex-end; }
+  #attachBtn { flex: 0 0 auto; height: 40px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface, #fff); cursor: pointer; font-size: 18px; }
+  #photoPreview { display: none; align-items: center; gap: 8px; margin: 6px 0; }
+  #photoPreview img { max-height: 72px; max-width: 140px; border-radius: 10px; border: 1px solid var(--border); }
+  #photoPreview button { border: 1px solid var(--border); background: #fff; border-radius: 8px; padding: 4px 10px; cursor: pointer; }
+  .bubble img.msg-photo { display: block; max-width: min(320px, 80vw); max-height: 360px; border-radius: 12px; margin-bottom: 6px; cursor: pointer; }
   textarea {
     flex: 1; resize: none; background: var(--panel2); color: var(--text);
     border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px;
@@ -267,8 +272,11 @@
     <button class="chip" data-mention="@제미나이 새 주제 제안: ">새 주제</button>
     <button class="chip" data-mention="@제미나이 이거 개선/발전 포인트 정리해줘: ">개선요청</button>
   </div>
+  <div id="photoPreview"><img id="photoPreviewImg" alt="첨부 사진 미리보기" /><span id="photoPreviewName" style="font-size:12px;color:var(--muted);"></span><button id="photoCancelBtn" type="button">취소</button></div>
   <div class="input-row">
-    <textarea id="msgInput" rows="1" placeholder="메시지 입력 (@제미나이 호출 시 사무실 가동)"></textarea>
+    <button id="attachBtn" type="button" title="사진 첨부" aria-label="사진 첨부">📷</button>
+    <input id="photoInput" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden />
+    <textarea id="msgInput" rows="1" placeholder="메시지 입력 (사진은 📷 또는 붙여넣기)"></textarea>
     <button id="sendBtn">전송</button>
   </div>
 </footer>
@@ -570,7 +578,7 @@
           <span>${formatTime(m.timestamp)}</span>
           <button class="copy-btn">복사</button>
         </div>
-        <div class="bubble">${formatBody(m.text)}</div>
+        <div class="bubble">${/^data:image\/(png|jpeg|webp|gif);base64,/.test(m.image || "") ? `<img class="msg-photo" src="${m.image}" alt="첨부 사진" loading="lazy" onclick="window.open(this.src)" />` : ""}${formatBody(m.text)}</div>
       `;
       div.querySelector(".copy-btn").onclick = () => navigator.clipboard.writeText(m.text || "");
       $msgs.appendChild(div);
@@ -579,16 +587,77 @@
     if (scrollToBottom) $msgs.scrollTop = $msgs.scrollHeight;
   }
 
+
+  // ===== 사진 첨부/붙여넣기 (2027-01-02 승인) =====
+  let pendingPhoto = null; // {dataUrl, name}
+  let sending = false;
+  const PHOTO_MAX_BYTES = 900000; // Firebase RTDB 저장 상한 (data URL 길이)
+  function photoError(msg) { $workingText.textContent = msg; }
+  function clearPhoto() {
+    pendingPhoto = null;
+    document.getElementById("photoPreview").style.display = "none";
+    document.getElementById("photoInput").value = "";
+  }
+  async function setPhotoFile(file) {
+    if (!file) return;
+    if (!/^image\/(png|jpeg|webp|gif)$/.test(file.type || "")) {
+      photoError("지원하지 않는 형식이에요. png/jpg/webp/gif만 첨부할 수 있어요."); return;
+    }
+    try {
+      const bmp = await createImageBitmap(file);
+      const scale = Math.min(1, 1280 / Math.max(bmp.width, bmp.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(bmp.width * scale));
+      canvas.height = Math.max(1, Math.round(bmp.height * scale));
+      canvas.getContext("2d").drawImage(bmp, 0, 0, canvas.width, canvas.height);
+      let dataUrl = canvas.toDataURL("image/jpeg", 0.82);
+      if (dataUrl.length > PHOTO_MAX_BYTES) dataUrl = canvas.toDataURL("image/jpeg", 0.6);
+      if (dataUrl.length > PHOTO_MAX_BYTES) { photoError("사진이 너무 커요. 더 작은 사진을 올려주세요."); return; }
+      pendingPhoto = { dataUrl, name: file.name || "붙여넣은 사진" };
+      document.getElementById("photoPreviewImg").src = dataUrl;
+      document.getElementById("photoPreviewName").textContent = pendingPhoto.name;
+      document.getElementById("photoPreview").style.display = "flex";
+      $workingText.textContent = "";
+    } catch (e) { photoError("사진을 읽지 못했어요: " + (e && e.message || e)); }
+  }
+  document.getElementById("attachBtn").onclick = () => document.getElementById("photoInput").click();
+  document.getElementById("photoInput").addEventListener("change", e => {
+    const f = e.target.files && e.target.files[0];
+    if (f) setPhotoFile(f);
+  });
+  document.getElementById("photoCancelBtn").onclick = clearPhoto;
+  document.addEventListener("paste", e => {
+    const items = e.clipboardData && e.clipboardData.items;
+    if (!items) return;
+    for (const item of items) {
+      if (item && item.type && item.type.startsWith("image/")) {
+        const f = item.getAsFile && item.getAsFile();
+        if (f) { e.preventDefault(); setPhotoFile(f); }
+        break;
+      }
+    }
+  });
+
   async function sendMessage() {
     const text = $input.value.trim();
-    if (!text) return;
+    if ((!text && !pendingPhoto) || sending) return;
+    sending = true;
     const sender = $sender.value;
+    const photo = pendingPhoto;
     $input.value = "";
     $input.style.height = "40px";
-
-    await db.ref(basePath + "/messages").push({
-      sender, role: "user", text, timestamp: Date.now()
-    });
+    clearPhoto();
+    try {
+      await db.ref(basePath + "/messages").push({
+        sender, role: "user", text: text || "(사진)", timestamp: Date.now(),
+        ...(photo ? { image: photo.dataUrl } : {})
+      });
+    } catch (e) {
+      photoError("전송 실패: " + (e && e.message || e));
+      sending = false;
+      return;
+    }
+    sending = false;
 
     const bots = [];
     if (sender === "안지환") {
