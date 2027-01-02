@@ -480,7 +480,6 @@
         if (relaySeenIds.has(m.id)) continue;
         relaySeenIds.add(m.id);
         if (m.sender === "뮤즈" && /@제미나이|@gemini/i.test(m.text || "") && aiStreak() <= MAX_AI_STREAK) {
-          relayMuseRequest(m);
         }
       }
     });
@@ -593,11 +592,9 @@
 
     const bots = [];
     if (sender === "안지환") {
-      if (/제미나이|gemini/i.test(text)) bots.push("gemini");
       if (/지피티|챗지피티|gpt/i.test(text)) bots.push("gpt");
       if (/클로드|클라우드|claude/i.test(text)) bots.push("claude");
       // @/이름 없이 말한 일반 메시지는 제미나이만 호출 (뮤즈 호출은 제외)
-      if (!bots.length && !/뮤즈|muse/i.test(text)) bots.push("gemini");
     }
     // 중계기(GAS)는 @멘션으로 라우팅하므로, 표시 메시지는 그대로 두고 중계용 텍스트에만 @를 붙인다
     let relayText = text;
