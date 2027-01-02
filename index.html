@@ -436,17 +436,22 @@
     const claim = await db.ref(basePath + "/status/relayClaim/" + m.id)
       .transaction(cur => (cur === null ? Date.now() : undefined));
     if (!claim.committed) return;
-    const relayText = m.text + "\n\n[공유 룰] 사무실 작업은 4단계로 공유하세요: 1차 요청 확인 / 2차 진행 여부+예상 완료시간 / 3차 50% 진척(10분 내 완료 시 생략) / 최종 결과. 뮤즈에게 답할 때는 @뮤즈를 붙여주세요.";
+    const relayText = "[뮤즈(QA)의 요청입니다]\n" + m.text + "\n\n[공유 룰] 사무실 작업은 4단계로 공유하세요: 1차 요청 확인 / 2차 진행 여부+예상 완료시간 / 3차 50% 진척(10분 내 완료 시 생략) / 최종 결과. 뮤즈에게 답할 때는 @뮤즈를 붙여주세요.";
     db.ref(basePath + "/status/gemini").set("working");
     try {
       const res = await fetch(gasUrl, {
         method: "POST",
         headers: { "Content-Type": "text/plain;charset=utf-8" },
-        body: JSON.stringify({ sender: "뮤즈", role: "ai", text: relayText, basePath })
+        // GAS 중계기는 소유자 메시지(sender=안지환, role=user)만 처리하고
+        // AI 발신(role=ai)은 루프 방지로 버리는 것으로 확인돼, 소유자
+        // 메시지와 같은 형식으로 보내되 본문에 뮤즈 요청임을 명시한다.
+        body: JSON.stringify({ sender: "안지환", role: "user", text: relayText, basePath })
       });
       const data = await res.json();
+      db.ref(basePath + "/status/relayDebug").set({ id: m.id, ok: !!data.ok, error: data.error || null, at: Date.now() });
       if (!data.ok) $workingText.textContent = "오류: " + (data.error || "응답 실패");
     } catch (err) {
+      db.ref(basePath + "/status/relayDebug").set({ id: m.id, ok: false, error: String(err && err.message || err), at: Date.now() });
       $workingText.textContent = "중계기 호출 오류: " + err.message;
     } finally {
       db.ref(basePath + "/status/gemini").set("idle");
