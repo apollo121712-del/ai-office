@@ -507,7 +507,11 @@
         review: v.review || "none",
         approval: v.approval || "none",
         muse_task: v.muse_task || "", gemini_task: v.gemini_task || "",
-        gpt_task: v.gpt_task || "", claude_task: v.claude_task || ""
+        gpt_task: v.gpt_task || "", claude_task: v.claude_task || "",
+        muse_expected_done: v.muse_expected_done || 0, gemini_expected_done: v.gemini_expected_done || 0,
+        gpt_expected_done: v.gpt_expected_done || 0, claude_expected_done: v.claude_expected_done || 0,
+        muse_updated_at: v.muse_updated_at || 0, gemini_updated_at: v.gemini_updated_at || 0,
+        gpt_updated_at: v.gpt_updated_at || 0, claude_updated_at: v.claude_updated_at || 0
       };
       updateStatusUI();
     });
@@ -823,6 +827,22 @@
     }
     return "";
   }
+  // 통일 상태 한 줄: 모니터와 머리 위 라벨이 같은 소스/우선순위 사용
+  // 우선순위: 승인 대기 > 작업 중+작업내용(지연 포함) > 대기 중 > 미참석
+  function unifiedStatusLine(key, senders) {
+    const st = statusState[key] || "idle";
+    if (key === "muse" && statusState.approval === "pending")
+      return { state: "approval", label: "승인 대기", task: "메인 어플 승인 필요" };
+    if (st === "absent") return { state: "absent", label: "미참석", task: "아직 참여하지 않았어요" };
+    if (st === "working") {
+      const exp = Number(statusState[key + "_expected_done"] || 0);
+      const delayed = exp && Date.now() > exp;
+      return { state: delayed ? "delayed" : "working",
+               label: delayed ? "작업 중 · 지연" : "작업 중",
+               task: latestTaskText(key, senders) || "작업 중" };
+    }
+    return { state: "resting", label: "대기 중", task: latestTaskText(key, senders) };
+  }
   function updateMonitorCanvas() {
     const rows = [
       ["muse", "뮤즈(QA)", ["뮤즈"], "#a78bfa"],
@@ -836,18 +856,19 @@
     monCtx.fillText("AI 사무실 상태", 40, 48);
     rows.forEach(([key, label, senders, color], i) => {
       const y = 128 + i * 96;
-      const st = statusState[key] || "idle";
-      const stateLabel = st === "working" ? "작업 중" : st === "absent" ? "미참석" : "대기 중";
+      const uni = unifiedStatusLine(key, senders);
+      const st = uni.state;
+      const stateLabel = uni.label;
       monCtx.fillStyle = color;
       monCtx.beginPath(); monCtx.arc(62, y, 16, 0, Math.PI * 2); monCtx.fill();
       monCtx.fillStyle = st === "absent" ? "#64748b" : "#f8fafc";
       monCtx.font = "bold 50px sans-serif";
       monCtx.fillText(label, 96, y);
-      monCtx.fillStyle = st === "working" ? "#38bdf8" : st === "absent" ? "#64748b" : "#a3e635";
+      monCtx.fillStyle = st === "delayed" ? "#f87171" : st === "approval" ? "#fbbf24" : st === "working" ? "#38bdf8" : st === "absent" ? "#64748b" : "#a3e635";
       monCtx.font = "bold 44px sans-serif"; monCtx.textAlign = "right";
       monCtx.fillText(stateLabel, 984, y);
       monCtx.textAlign = "left";
-      const task = st === "absent" ? "아직 참여하지 않았어요" : latestTaskText(key, senders);
+      const task = uni.task;
       if (task) {
         monCtx.fillStyle = "#cbd5e1"; monCtx.font = "34px sans-serif";
         monCtx.fillText(task.slice(0, 34), 96, y + 42);
@@ -1009,11 +1030,14 @@
         if (c.lampMat) { c.lampMat.color.setHex(0x94a3b8); c.lampMat.emissive.setHex(0x000000); }
       }
       // 상태 표시는 이름 위에, 이름 자체는 바꾸지 않는다
-      if (c.statusEl && c.shownState !== state) {
-        c.shownState = state;
+      const shownKey = state + "|" + (statusState[key + "_task"] || "") + "|" + statusState.approval + "|" + (Date.now() > Number(statusState[key + "_expected_done"] || Infinity));
+      if (c.statusEl && c.shownState !== shownKey) {
+        c.shownState = shownKey;
         c.tag.className = "bubble-tag " + state;
-        c.statusEl.textContent = state === "working" ? "작업 중"
-          : state === "absent" ? "미참석" : "쉬는 중";
+        const sendersMap = { muse: ["뮤즈"], gemini: ["Gemini", "제미나이"], claude: ["Claude", "클로드"], gpt: ["ChatGPT", "지피티"] };
+        const uni = unifiedStatusLine(key, sendersMap[key] || []);
+        c.statusEl.textContent = (uni.state === "working" || uni.state === "delayed") && uni.task
+          ? `${uni.label} · ${String(uni.task).slice(0, 14)}` : uni.label;
       }
       // 3D 머리 위 좌표 -> HTML 말풍선 위치 투영
       tempV.set(c.group.position.x, c.group.position.y + 1.38, c.group.position.z);
