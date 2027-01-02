@@ -317,7 +317,7 @@
   let activeFilter = "all";
   let searchQuery = "";
   // 상태값(2027-01-02 AI 상태 최적화): working(작업 중) / waiting(대기 중: 다른 AI 결과 대기+후속 작업) / idle(쉬는 중: 대기·후속 없음) / absent(미참석)
-  let statusState = { gemini: "idle", gpt: "absent", claude: "absent", muse: "idle", review: "none", approval: "none" };
+  let statusState = { gemini: "idle", gpt: "idle", claude: "absent", muse: "idle", review: "none", approval: "none" };
 
   // 각 AI가 시작·대기·완료 시점에 상태+한줄요약+예상완료+갱신시각을 함께 갱신
   function setAiStatus(key, state, task, expectedMinutes) {
@@ -511,7 +511,7 @@
       const v = snap.val() || {};
       statusState = {
         gemini: v.gemini || "idle",
-        gpt: v.gpt || "absent",
+        gpt: v.gpt || "idle",
         claude: v.claude || "absent",
         muse: v.muse || "idle",
         review: v.review || "none",
@@ -680,7 +680,7 @@
 
     const bots = [];
     if (sender === "안지환") {
-      if (/지피티|챗지피티|gpt/i.test(text)) bots.push("gpt");
+      // 지피티는 서버 중계(리스너)가 담당하므로 페이지 GAS 중계 제외
       if (/클로드|클라우드|claude/i.test(text)) bots.push("claude");
       // @/이름 없이 말한 일반 메시지는 제미나이만 호출 (뮤즈 호출은 제외)
     }
