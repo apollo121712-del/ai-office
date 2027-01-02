@@ -1,0 +1,76 @@
+{
+  "version": 1,
+  "name": "ai-office-work-rules",
+  "order": [
+    "plan-by-muse",
+    "owner-decided-by-muse",
+    "execute",
+    "qa-by-muse",
+    "final-approval-by-user"
+  ],
+  "requiredFields": [
+    {
+      "key": "feature",
+      "label": "기능 (한 줄)"
+    },
+    {
+      "key": "purpose",
+      "label": "목적"
+    },
+    {
+      "key": "changes",
+      "label": "바뀌는 것"
+    },
+    {
+      "key": "approvalScope",
+      "label": "승인 시 진행 범위"
+    },
+    {
+      "key": "owner",
+      "label": "작업 주체",
+      "enum": [
+        "muse",
+        "gemini"
+      ]
+    },
+    {
+      "key": "eta",
+      "label": "예상 완료시간"
+    }
+  ],
+  "states": [
+    "registered",
+    "working",
+    "done",
+    "deployed"
+  ],
+  "transitions": [
+    {
+      "from": "registered",
+      "to": "working",
+      "requires": [
+        "requiredFields",
+        "planReady"
+      ]
+    },
+    {
+      "from": "working",
+      "to": "done",
+      "requires": [
+        "qaPassed"
+      ]
+    },
+    {
+      "from": "done",
+      "to": "deployed",
+      "requires": [
+        "finalApproved"
+      ]
+    }
+  ],
+  "gates": {
+    "planReady": "구현안 작성됨 (뮤즈)",
+    "qaPassed": "뮤즈 QA 통과",
+    "finalApproved": "안지환 님 최종 승인"
+  }
+}
