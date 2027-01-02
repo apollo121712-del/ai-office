@@ -1,4 +1,4 @@
-const CACHE = "ai-office-v16";
+const CACHE = "ai-office-v17";
 const PRECACHE = [
   "./",
   "./index.html",
